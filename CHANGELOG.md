@@ -12,6 +12,12 @@ into the next release, commits it and tags it (see README → Versions and relea
 
 ## Unreleased
 
+- Deploys come from GitHub Actions: every merge to `main` runs the tests, deploys to staging, checks it there,
+  backs up the public database and puts the same image on the public site (`.github/workflows/deploy.yml`,
+  set up once with `tools/gcp-github-setup.sh`; see docs/deploy.md). `tools/deploy.sh` is gone.
+- Pull requests run CI: the store tests against SQLite and the Firestore emulator, shellcheck, the workflows'
+  lint, and the container image starting and answering.
+
 ## 0.9.1 (2026-11-27)
 
 - Usage totals are saved every minute even when no new counts arrive (they used to wait for the next one).

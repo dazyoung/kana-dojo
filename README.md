@@ -210,11 +210,13 @@ own database).
 3. Sign in (`gcloud auth login`), then run `tools/gcp-setup.sh` once. It sets up the two Firestore databases
    in your region (expired sign-ins deleted automatically, the public one backed up daily and kept a week),
    the two service accounts, the image registry, a backup bucket, a budget alert, and the `web.app` address.
-4. Make a release (below), then `tools/deploy.sh v1.0.0`. That runs the tests against SQLite and the staging
-   database, builds the image from the tag, and deploys it to staging. It then checks the version it reports
-   and makes, syncs and deletes a throwaway account there. Try it at the address it prints.
-5. `tools/deploy.sh --promote v1.0.0` exports the public database to the backup bucket (kept 60 days), then
-   deploys the same image to the public site. To roll back, promote an earlier tag.
+4. Run `tools/gcp-github-setup.sh` once, so GitHub Actions can deploy (see [docs/deploy.md](docs/deploy.md)).
+
+From then on, **every merge to `main` deploys** (`.github/workflows/deploy.yml`). It runs the tests, builds one
+image, deploys it to staging, checks the version it reports and makes, syncs and deletes a throwaway account there,
+backs up the public database to the backup bucket (kept 60 days), and then puts the same image on the public site.
+To roll back, run the Deploy workflow by hand with an earlier commit or tag as `ref`; to try a commit on staging
+only, tick "Stop after staging".
 
 Admin commands work there too: `node server/admin.js users --firestore <project>`. To restore a whole
 backup, `gcloud firestore import gs://<project>-backups/<folder>`.
@@ -236,7 +238,9 @@ To make a release:
 2. Run `npm version patch`, `npm version minor` or `npm version major`. It bumps `package.json`, turns
    "Unreleased" into the new version and today's date, commits that as "Kana Dojo 0.5.0" and tags
    `v0.5.0`. It refuses if there are uncommitted changes or nothing under "Unreleased".
-3. `git push --follow-tags` when you want it on GitHub.
+3. Open a pull request for it. Merging deploys it. Then tag the merged commit on `main` (`git tag v0.5.0 <commit>`,
+   `git push --tags`): until it's tagged, the site shows `0.5.0-dev.1a2b3c4`, and a deploy of the tagged commit
+   shows plain `0.5.0`.
 
 ## Files
 
@@ -268,8 +272,10 @@ server/metrics.js   usage totals: gathered in memory, added to the store about o
 server/admin.js     admin commands (list users, restore snapshots, reset passwords, backups)
 server/test/        tests: `npm test` (SQLite); `npm run test:firestore -- <project> <database>` (and Firestore)
 Dockerfile          the Cloud Run image (Firestore store)
-tools/deploy.sh     deploy a release tag to staging, then promote the same image to the public site
+tools/cloud-run.sh  the deploy steps (staging, checks, backup, public site), run by .github/workflows/deploy.yml
 tools/gcp-setup.sh  one-time Google Cloud setup (settings: local/gcp.env, from tools/gcp.env.example)
+tools/gcp-github-setup.sh  one-time setup that lets GitHub Actions deploy (docs/deploy.md)
+.github/workflows/  ci.yml (tests on every pull request) and deploy.yml (every merge to main)
 var/                the database (created on first run; not in git)
 tools/build_strokes.py  regenerates data/strokes.js from KanjiVG SVG files
 tools/build_kanji.py    regenerates the kanji, word and kanji-stroke data files (see Data below)
