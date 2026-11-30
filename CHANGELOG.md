@@ -12,6 +12,8 @@ into the next release, commits it and tags it (see README → Versions and relea
 
 ## Unreleased
 
+- The choice of what Review includes (hiragana, katakana, kanji, words) moved from its own row into a small
+  menu on the Review button, with how many are due in each. The saved choice is unchanged.
 - Deploys come from GitHub Actions: every merge to `main` runs the tests, deploys to staging, checks it there,
   backs up the public database and puts the same image on the public site (`.github/workflows/deploy.yml`,
   set up once with `tools/gcp-github-setup.sh`; see docs/deploy.md). `tools/deploy.sh` is gone.

@@ -27,6 +27,18 @@
   };
   const reviewScriptOn = (sc) => (S.settings.reviewScripts || {})[sc] !== false;
   const reviewFilter = (u, skill) => !!K.info[u] && reviewScriptOn(scriptOf(u)) && (skill !== 'write' || writeOn());
+  const REVIEW_SCRIPTS = ['hiragana', 'katakana', 'kanji', 'vocab'];
+  let reviewMenuOpen = false; // the Review button's "includes" menu, kept open across home re-renders
+  // Short label for the chip on the Review button: "All", "Kana", "All but Words", "Hiragana, Kanji", "None".
+  const reviewIncludesLabel = () => {
+    const on = REVIEW_SCRIPTS.filter(reviewScriptOn);
+    const off = REVIEW_SCRIPTS.filter((s) => !reviewScriptOn(s));
+    if (!off.length) return 'All scripts';
+    if (!on.length) return 'Nothing';
+    if (on.join() === 'hiragana,katakana') return 'Kana only';
+    if (off.length === 1) return `All but ${SCRIPT_EN[off[0]]}`;
+    return on.map((s) => SCRIPT_EN[s]).join(', ');
+  };
   const groupLearned = (g) => g.kana.every(S.isLearned);
   const groupOf = (u) => K.groups.find((g) => g.kana.includes(u));
   const SCRIPT_JA = { hiragana: 'ひらがな', katakana: 'カタカナ', kanji: '漢字', vocab: '単語' };
@@ -264,12 +276,23 @@
       </div>
 
       <section class="actions">
-        <button class="action primary" data-act="review" ${due ? '' : 'disabled'}>
-          <span class="a-title">Review</span><span class="a-sub">${reviewSub}</span>
-        </button>
-        <div class="review-scripts" role="group" aria-label="Review includes">
-          <span class="muted">Review includes</span>
-          ${['hiragana', 'katakana', 'kanji', 'vocab'].map((s) => `<button class="btn${reviewScriptOn(s) ? ' on' : ''}" data-act="review-script" data-s="${s}" aria-pressed="${reviewScriptOn(s)}"><span class="kana">${SCRIPT_JA[s]}</span> ${SCRIPT_EN[s]}</button>`).join('')}
+        <div class="review-card${due ? ' is-due' : ''}">
+          <button class="action primary" data-act="review" ${due ? '' : 'disabled'}>
+            <span class="a-title">Review</span><span class="a-sub">${reviewSub}</span>
+          </button>
+          <button class="review-chip" data-act="review-menu" aria-haspopup="true" aria-expanded="${reviewMenuOpen}"
+            aria-controls="review-menu" title="Choose what Review includes">${reviewIncludesLabel()} <span aria-hidden="true">▾</span></button>
+          <div class="review-menu" id="review-menu" role="group" aria-label="Review includes" ${reviewMenuOpen ? '' : 'hidden'}>
+            <div class="rm-head muted">Review includes</div>
+            ${REVIEW_SCRIPTS.map((s) => {
+    const on = reviewScriptOn(s);
+    const n = S.due((u, sk) => !!K.info[u] && scriptOf(u) === s && (sk !== 'write' || writeOn())).length;
+    return `<button class="rm-opt${on ? ' on' : ''}" data-act="review-script" data-s="${s}" role="switch" aria-checked="${on}">
+              <span class="rm-check" aria-hidden="true">${on ? '✓' : ''}</span>
+              <span class="kana">${SCRIPT_JA[s]}</span><span class="rm-name">${SCRIPT_EN[s]}</span>
+              <small class="muted">${n ? `${n} due` : ''}</small></button>`;
+  }).join('')}
+          </div>
         </div>
         ${nextGroup ? `
         <button class="action" data-act="learn-group" data-g="${nextGroup.id}">
@@ -1613,6 +1636,8 @@
   // Events
   // =====================================================================
   document.addEventListener('click', (e) => {
+    // A click anywhere outside the Review includes menu closes it.
+    if (reviewMenuOpen && !e.target.closest('.review-menu, .review-chip')) { reviewMenuOpen = false; if ($('.home')) renderHome(); }
     const b = e.target.closest('[data-act]');
     if (!b || b.disabled) return;
     const act = b.dataset.act;
@@ -1623,6 +1648,7 @@
       case 'privacy': openPrivacy(); break;
       case 'voice-test': speak(VOICE_SAMPLE, true); break;
       case 'review': startReview(); break;
+      case 'review-menu': reviewMenuOpen = !reviewMenuOpen; renderHome(); break;
       case 'review-script': {
         const rs = { hiragana: true, katakana: true, kanji: true, vocab: true, ...S.settings.reviewScripts };
         rs[b.dataset.s] = !reviewScriptOn(b.dataset.s);
@@ -1699,6 +1725,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (reviewMenuOpen) { reviewMenuOpen = false; renderHome(); $('.review-chip')?.focus(); return; }
       if (!modalRoot.hidden) closeModal();
       else if (sess || lesson) exitSession();
       return;
