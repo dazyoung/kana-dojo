@@ -428,6 +428,37 @@ a.donate { color: inherit; font-weight: 600; text-decoration: underline; text-de
 .cs-count { font-size: 15px; }
 .cs-go { margin-left: auto; display: flex; gap: 8px; }
 
-.review-scripts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 2px 4px; font-size: 13px; }
-.review-scripts .btn { padding: 5px 10px; font-size: 13px; opacity: .55; }
-.review-scripts .btn.on { opacity: 1; border-color: var(--accent); }
+/* Review button with its "includes" chip and menu (#5) */
+.review-card { position: relative; display: grid; }
+.review-card .action { width: 100%; padding-bottom: 52px; }
+.review-chip {
+  position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+  border-radius: 999px; padding: 4px 11px; font-size: 13px; cursor: pointer;
+}
+.review-chip:hover { color: var(--ink); border-color: var(--muted); }
+.review-card.is-due .review-chip { background: #ffffff26; border-color: #ffffff59; color: #fff; }
+.review-card.is-due .review-chip:hover { background: #ffffff40; }
+.review-chip[aria-expanded="true"] { color: var(--ink); border-color: var(--muted); }
+.review-card.is-due .review-chip[aria-expanded="true"] { background: #fff; color: var(--accent); border-color: #fff; }
+.review-menu {
+  position: absolute; z-index: 20; left: 8px; top: calc(100% - 8px); min-width: 240px; padding: 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 24px #0002;
+}
+.review-menu[hidden] { display: none; }
+.rm-head { font-size: 12px; padding: 6px 10px 4px; text-transform: uppercase; letter-spacing: .04em; }
+.rm-opt {
+  display: grid; grid-template-columns: 20px auto 1fr auto; align-items: center; gap: 8px; width: 100%;
+  border: 0; background: none; text-align: left; padding: 9px 10px; border-radius: 9px; cursor: pointer; font-size: 15px;
+}
+.rm-opt:hover, .rm-opt:focus-visible { background: var(--bg); }
+.rm-opt .kana { font-size: 15px; }
+.rm-opt .rm-name { color: var(--muted); }
+.rm-opt.on .rm-name { color: var(--ink); }
+.rm-opt:not(.on) .kana { opacity: .5; }
+.rm-check {
+  width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line); display: grid; place-items: center;
+  font-size: 12px; line-height: 1; color: #fff;
+}
+.rm-opt.on .rm-check { background: var(--accent); border-color: var(--accent); }
+.rm-opt small { font-size: 12px; }
