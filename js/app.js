@@ -25,7 +25,8 @@
     if (sc === 'vocab') return ['meaning', 'reading'];
     return info(u).write && writeOn() ? ['read', 'write'] : ['read'];
   };
-  const reviewFilter = (u, skill) => !!K.info[u] && (skill !== 'write' || writeOn());
+  const reviewScriptOn = (sc) => (S.settings.reviewScripts || {})[sc] !== false;
+  const reviewFilter = (u, skill) => !!K.info[u] && reviewScriptOn(scriptOf(u)) && (skill !== 'write' || writeOn());
   const groupLearned = (g) => g.kana.every(S.isLearned);
   const groupOf = (u) => K.groups.find((g) => g.kana.includes(u));
   const SCRIPT_JA = { hiragana: 'ひらがな', katakana: 'カタカナ', kanji: '漢字', vocab: '単語' };
@@ -266,6 +267,10 @@
         <button class="action primary" data-act="review" ${due ? '' : 'disabled'}>
           <span class="a-title">Review</span><span class="a-sub">${reviewSub}</span>
         </button>
+        <div class="review-scripts" role="group" aria-label="Review includes">
+          <span class="muted">Review includes</span>
+          ${['hiragana', 'katakana', 'kanji', 'vocab'].map((s) => `<button class="btn${reviewScriptOn(s) ? ' on' : ''}" data-act="review-script" data-s="${s}" aria-pressed="${reviewScriptOn(s)}"><span class="kana">${SCRIPT_JA[s]}</span> ${SCRIPT_EN[s]}</button>`).join('')}
+        </div>
         ${nextGroup ? `
         <button class="action" data-act="learn-group" data-g="${nextGroup.id}">
           <span class="a-title">Learn next · <span class="muted">${nextGroup.label}</span></span>
@@ -1618,6 +1623,13 @@
       case 'privacy': openPrivacy(); break;
       case 'voice-test': speak(VOICE_SAMPLE, true); break;
       case 'review': startReview(); break;
+      case 'review-script': {
+        const rs = { hiragana: true, katakana: true, kanji: true, vocab: true, ...S.settings.reviewScripts };
+        rs[b.dataset.s] = !reviewScriptOn(b.dataset.s);
+        S.set('reviewScripts', rs);
+        renderHome();
+        break;
+      }
       case 'practice': startPractice(b.dataset.skill); break;
       case 'workout': startWorkout(); break;
       case 'words': startWords(); break;
