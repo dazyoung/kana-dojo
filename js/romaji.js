@@ -4,7 +4,9 @@
   const SMALL_Y = 'ゃゅょャュョ';
   const VOWEL_KANA = { a: 'あ', i: 'い', u: 'う', e: 'え', o: 'お' };
 
-  const clean = (s) => s.toLowerCase().normalize('NFKC').replace(/[\s'’.]/g, '');
+  const MACRONS = { ā: 'aa', ī: 'ii', ū: 'uu', ē: 'ee', ō: 'oo' };
+  // Lower-case, drop spaces and punctuation; a macron (ō) becomes a doubled vowel (oo).
+  const clean = (s) => s.toLowerCase().normalize('NFKC').replace(/[āīūēō]/g, (c) => MACRONS[c]).replace(/[\s'’.]/g, '');
 
   // Split a kana word into units, keeping combos like きゃ together.
   function units(word) {
@@ -81,6 +83,9 @@
     return out;
   }
 
+  // Long vowels are written several ways in romaji (dozo, douzo, doozo, dōzo): compare them as one.
+  const shortenLong = (kana) => kanaToRomaji(kana).replace(/ou|oo/g, 'o').replace(/uu/g, 'u').replace(/ee/g, 'e');
+
   // Single kana / combo card.
   function checkUnit(unit, input) {
     const a = clean(input);
@@ -93,7 +98,9 @@
     if (!a) return false;
     const hep = kanaToRomaji(word);
     if (a === hep || a.replace(/-/g, '') === hep) return true;
-    return normKana(romajiToKana(a)) === normKana(word);
+    const want = normKana(word);
+    const got = normKana(romajiToKana(a));
+    return got === want || shortenLong(got) === shortenLong(want);
   }
 
   window.Romaji = { units, kanaToRomaji, romajiToKana, checkUnit, checkWord, clean, toHiragana, normKana };

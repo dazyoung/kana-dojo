@@ -427,3 +427,7 @@ a.donate { color: inherit; font-weight: 600; text-decoration: underline; text-de
 }
 .cs-count { font-size: 15px; }
 .cs-go { margin-left: auto; display: flex; gap: 8px; }
+
+.review-scripts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 2px 4px; font-size: 13px; }
+.review-scripts .btn { padding: 5px 10px; font-size: 13px; opacity: .55; }
+.review-scripts .btn.on { opacity: 1; border-color: var(--accent); }
