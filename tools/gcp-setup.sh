@@ -10,6 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -f local/gcp.env ]; then echo "Copy tools/gcp.env.example to local/gcp.env and fill it in."; exit 1; fi
+# shellcheck source=tools/gcp.env.example
 source local/gcp.env
 P="$PROJECT"
 REPO=kana-dojo
@@ -115,4 +116,4 @@ if [ -n "${FIREBASE_SITE:-}" ]; then
   curl -fsS -X POST "${FB[@]}" -d '{}' "$HOSTING/sites/${FIREBASE_SITE}/releases?versionName=${VERSION_NAME}" >/dev/null
 fi
 
-echo "Done. Next: tools/deploy.sh v<version>"
+echo "Done. Next: tools/gcp-github-setup.sh, so merges to main deploy (docs/deploy.md)."

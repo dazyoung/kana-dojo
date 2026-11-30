@@ -1,0 +1,226 @@
+name: Deploy
+
+# Every push to main is a release to the public site (ADR-0024 in Akari: merging is deploying). It runs CI, builds
+# one image, deploys it to staging and checks it there (version, a Firestore read, and an account that is made,
+# synced and deleted), backs up the public site's Firestore, then puts the same image digest on the public site.
+# It replaced tools/deploy.sh; the steps are in tools/cloud-run.sh.
+#
+# Run it by hand (Actions → Deploy → Run workflow) to redeploy, to roll back (give an earlier commit or tag as
+# `ref`), or to put a commit on staging only.
+#
+# The deploy identity is scoped to Kana Dojo: it may update the two existing services, push to the kana-dojo
+# image repository, run the services as their own accounts and export the public database, and nothing else. It
+# cannot create a service or change who may call one. Authentication is keyless (Workload Identity Federation).
+# The project, provider and deploy account are repository SECRETS, so they are masked in this public repository's
+# logs; the other settings are repository variables. Setup: docs/deploy.md.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit or tag to deploy (empty: the head of main)"
+        type: string
+        default: ""
+      staging-only:
+        description: "Stop after staging"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ inputs.ref || github.sha }}
+
+  staging:
+    name: Staging
+    needs: ci
+    # Copies without KANA_DEPLOY=true (and this repo until the setup in docs/deploy.md is done) skip deploying.
+    if: github.ref == 'refs/heads/main' && vars.KANA_DEPLOY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write # for the Workload Identity Federation token exchange
+    outputs:
+      # Only the digest: an output that contains a secret (the project ID is one) is dropped by Actions.
+      digest: ${{ steps.image.outputs.digest }}
+      version: ${{ steps.version.outputs.version }}
+    env:
+      PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+      GCP_DEPLOY_SA: ${{ secrets.GCP_DEPLOY_SA }}
+      STAGING_SERVICE: ${{ vars.KANA_STAGING_SERVICE || 'kana-dojo-staging' }}
+      STAGING_DATABASE: ${{ vars.KANA_STAGING_DATABASE || 'staging' }}
+      KANA_LOG_DAYS: ${{ vars.KANA_LOG_DAYS || '30' }}
+      KANA_CONTACT: ${{ vars.KANA_CONTACT }}
+      KANA_DONATE_URL: ${{ vars.KANA_DONATE_URL }}
+      KANA_PROXY_NETS: ${{ vars.KANA_PROXY_NETS }}
+    steps:
+      - name: Check the repository secrets and variables
+        run: |
+          fail() { echo "::error::$1"; failed=1; }
+          failed=0
+          [[ $PROJECT =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || fail "GCP_PROJECT_ID is missing or not a project ID"
+          [[ $REGION =~ ^[a-z]+-[a-z]+[0-9]+$ ]] || fail "GCP_REGION is missing or not a region"
+          [[ $GCP_WIF_PROVIDER =~ ^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$ ]] \
+            || fail "GCP_WIF_PROVIDER is missing or not a workload identity provider"
+          [[ $GCP_DEPLOY_SA =~ ^kana-dojo-deploy@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$ ]] \
+            || fail "GCP_DEPLOY_SA is missing or not the kana-dojo-deploy service account's email"
+          [[ $STAGING_SERVICE =~ ^[a-z][a-z0-9-]{0,48}[a-z0-9]$ ]] || fail "KANA_STAGING_SERVICE is not a Cloud Run service name"
+          [[ $STAGING_DATABASE =~ ^[a-z][a-z0-9-]{2,62}$ && $STAGING_DATABASE != default ]] \
+            || fail "KANA_STAGING_DATABASE must be staging's own Firestore database, not the public one"
+          [[ $KANA_LOG_DAYS =~ ^[0-9]+$ ]] || fail "KANA_LOG_DAYS must be a number of days"
+          [[ -z $KANA_CONTACT || $KANA_CONTACT =~ ^[^[:space:]|@]+@[^[:space:]|@]+$ ]] || fail "KANA_CONTACT must be an email address"
+          [[ -z $KANA_DONATE_URL || $KANA_DONATE_URL =~ ^https://[^[:space:]|]+$ ]] || fail "KANA_DONATE_URL must be an https:// address"
+          [[ -z $KANA_PROXY_NETS || $KANA_PROXY_NETS =~ ^[0-9a-fA-F.:/,]+$ ]] \
+            || fail "KANA_PROXY_NETS must be comma-separated networks (tools/gcp.env.example has the list)"
+          exit "$failed"
+
+      # Full history and tags, so the version is worked out exactly as the server does it (server/version.js):
+      # 0.9.1 for the commit tagged v0.9.1, 0.9.1+dev.1a2b3c4 for later commits.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Version
+        id: version
+        run: |
+          version=$(node -p 'require("./server/version").appVersion().label')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Deploying $version ($(git rev-parse HEAD))"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Let Docker push to Artifact Registry
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push the image
+        id: image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          repo="$REGION-docker.pkg.dev/$PROJECT/kana-dojo/app"
+          sha=$(git rev-parse HEAD)
+          docker build --label "org.opencontainers.image.revision=$sha" \
+            --label "org.opencontainers.image.version=$VERSION" -t "$repo:$sha" .
+          tags=("$sha")
+          # A release also gets its version as a tag, as tools/deploy.sh did.
+          if [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then docker tag "$repo:$sha" "$repo:$VERSION"; tags+=("$VERSION"); fi
+          for tag in "${tags[@]}"; do docker push "$repo:$tag"; done
+          image=$(docker inspect --format '{{index .RepoDigests 0}}' "$repo:$sha")
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=${image##*@}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to staging
+        id: deploy
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: tools/cloud-run.sh deploy "$STAGING_SERVICE" "$STAGING_DATABASE" kana-dojo-staging-run
+
+      - name: Make, sync and delete an account on staging
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          URL: ${{ steps.deploy.outputs.url }}
+        run: tools/cloud-run.sh smoke "$URL"
+
+  production:
+    name: Public site
+    needs: staging
+    if: ${{ !inputs.staging-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.FIREBASE_SITE && format('https://{0}.web.app', vars.FIREBASE_SITE) || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.KANA_SERVICE || 'kana-dojo' }}
+      FIREBASE_SITE: ${{ vars.FIREBASE_SITE }}
+      DIGEST: ${{ needs.staging.outputs.digest }}
+      VERSION: ${{ needs.staging.outputs.version }}
+      KANA_LOG_DAYS: ${{ vars.KANA_LOG_DAYS || '30' }}
+      KANA_CONTACT: ${{ vars.KANA_CONTACT }}
+      KANA_DONATE_URL: ${{ vars.KANA_DONATE_URL }}
+      KANA_PROXY_NETS: ${{ vars.KANA_PROXY_NETS }}
+    steps:
+      - name: Check the settings
+        run: |
+          fail() { echo "::error::$1"; failed=1; }
+          failed=0
+          [[ $SERVICE =~ ^[a-z][a-z0-9-]{0,48}[a-z0-9]$ ]] || fail "KANA_SERVICE is not a Cloud Run service name"
+          [[ -z $FIREBASE_SITE || $FIREBASE_SITE =~ ^[a-z0-9-]+$ ]] || fail "FIREBASE_SITE must be the <site> of <site>.web.app"
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || fail "Staging didn't pass on an image digest"
+          echo "IMAGE=$REGION-docker.pkg.dev/$PROJECT/kana-dojo/app@$DIGEST" >> "$GITHUB_ENV"
+          exit "$failed"
+
+      # The same commit staging ran, for tools/cloud-run.sh.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Back up the public site's Firestore
+        run: tools/cloud-run.sh backup
+
+      - name: Deploy to the public site
+        run: tools/cloud-run.sh deploy "$SERVICE" '(default)' kana-dojo-run "${FIREBASE_SITE:+https://$FIREBASE_SITE.web.app}"
+
+      - name: The public address serves it
+        if: env.FIREBASE_SITE != ''
+        run: tools/cloud-run.sh check "https://$FIREBASE_SITE.web.app"
+
+      - name: Summary
+        run: |
+          rev=$(gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" \
+            --format='value(status.latestReadyRevisionName)')
+          {
+            echo "### Kana Dojo $VERSION is live"
+            echo
+            echo "Revision \`$rev\`, image \`$DIGEST\`"
+          } >> "$GITHUB_STEP_SUMMARY"

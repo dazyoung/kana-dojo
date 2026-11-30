@@ -1,5 +1,5 @@
 # Kana Dojo on Cloud Run, keeping accounts and progress in Firestore.
-# tools/deploy.sh builds this from a release tag (so the image holds exactly that release).
+# .github/workflows/deploy.yml builds this from each commit on main and deploys it.
 FROM node:22-slim
 ENV NODE_ENV=production KANA_STORE=firestore TRUST_PROXY=1
 WORKDIR /app

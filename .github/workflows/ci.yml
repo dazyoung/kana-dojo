@@ -1,0 +1,91 @@
+name: CI
+
+# Pull requests run this directly; deploy.yml runs it first on every push to main (and on the commit it is asked
+# to deploy). The job is called `ci`: that is the required check on main (Akari's projects.yaml).
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit or tag to test (default: the commit that started the run)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ inputs.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EMULATOR_IMAGE: gcr.io/google.com/cloudsdktool/google-cloud-cli:588.0.0-emulators@sha256:be2f0e582a94c9e06e7a384fe2b3b39d590eeb8da65a110eda991598c100fe80
+      FIRESTORE_EMULATOR_HOST: localhost:8085
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # Started first: it takes a while, and the other checks run meanwhile.
+      - name: Start the Firestore emulator
+        run: |
+          docker run -d --name firestore -p 127.0.0.1:8085:8080 "$EMULATOR_IMAGE" \
+            gcloud emulators firestore start --host-port=0.0.0.0:8080 --quiet
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22 # engines: >=22.5 (node:sqlite); the Dockerfile uses node:22-slim
+
+      - name: Shell scripts
+        run: shellcheck --version && shellcheck -x tools/*.sh serve.sh
+
+      - name: Workflows
+        run: >-
+          docker run --rm -v "$PWD:/repo" -w /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -color
+
+      - name: Wait for the emulator
+        run: |
+          for _ in $(seq 90); do
+            if curl -fsS "http://$FIRESTORE_EMULATOR_HOST/" >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          docker logs firestore
+          exit 1
+
+      # With FIRESTORE_EMULATOR_HOST set, the store tests run against SQLite and the Firestore emulator.
+      - name: Tests (SQLite and Firestore emulator)
+        run: npm test
+
+      - name: Build the image
+        run: docker build -t kana-dojo:ci .
+
+      - name: The image starts and answers
+        run: |
+          docker run -d --name app -p 127.0.0.1:8080:8080 -e PORT=8080 \
+            -e KANA_STORE=sqlite -e KANA_DB=/tmp/kana.db -e APP_VERSION=ci kana-dojo:ci
+          for _ in $(seq 30); do
+            build=$(curl -fsS http://127.0.0.1:8080/api/health 2>/dev/null | jq -r .build || true)
+            if [ "$build" = ci ]; then
+              code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer not-a-real-token-0000000000' \
+                http://127.0.0.1:8080/api/me)
+              if [ "$code" = 401 ]; then echo "/api/health and /api/me answer as expected"; exit 0; fi
+              echo "::error::/api/me answered $code, not 401"; docker logs app; exit 1
+            fi
+            sleep 1
+          done
+          docker logs app
+          exit 1
+
+      - name: Emulator log
+        if: failure()
+        run: docker logs firestore || true
