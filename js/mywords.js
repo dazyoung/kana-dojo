@@ -2,7 +2,7 @@
 // My words list with the daily goal. The data and its rules are in words.js; lessons, modals and the home
 // screen belong to app.js (window.KanaDojo), which calls homeHTML() and the detail hooks below.
 (function () {
-  const W = window.Words, S = window.SRS, K = window.KANA, D = window.Decks;
+  const W = window.Words, S = window.SRS, K = window.KANA, D = window.Decks, T = window.KanaMerge.TEXT;
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const app = () => window.KanaDojo;
@@ -104,7 +104,7 @@
       <details class="mw-more">
         <summary>Sentence you met it in, and its kanji</summary>
         <label class="mw-field"><span>Sentence <small class="muted">(optional, shown on the word’s cards)</small></span>
-          <textarea id="mw-sentence" rows="2" maxlength="500" placeholder="この紙に名前を書いてください。"></textarea></label>
+          <textarea id="mw-sentence" rows="2" maxlength="${T.s}" placeholder="この紙に名前を書いてください。"></textarea></label>
         <label class="srow"><span>Also learn its kanji<small>Its JLPT kanji you haven’t learned yet join the word’s lesson</small></span>
           <input type="checkbox" id="mw-kanji" ${alsoKanji ? 'checked' : ''}></label>
       </details>
@@ -192,7 +192,7 @@
     const listed = !!K.info[id] && !K.info[id].mine;
     const s = ($('#mw-sentence') || {}).value || '';
     try {
-      W.add(r.word, r.reading, { src: 'typed', m: listed ? '' : r.meanings.join('; '), s: s.trim(), k: alsoKanji });
+      W.add(r.word, r.reading, { src: 'typed', m: listed ? '' : W.fitMeaning(r.meanings, T.m), s: s.trim(), k: alsoKanji });
     } catch (e) { alert(e.message); return; }
     if (now) { learnNow(id); return; }
     if ($('#mw-sentence')) $('#mw-sentence').value = '';
@@ -283,8 +283,8 @@
         ${editing ? `
         <form class="mw-edit" data-id="${esc(w.id)}">
           <label class="mw-field"><span>Meaning <small class="muted">(any of these, separated by commas or semicolons, counts as right)</small></span>
-            <textarea name="m" rows="2" maxlength="500">${esc(w.meaning)}</textarea></label>
-          <label class="mw-field"><span>Sentence you met it in</span><textarea name="s" rows="2" maxlength="500">${esc(w.s)}</textarea></label>
+            <textarea name="m" rows="2" maxlength="${T.m}">${esc(w.meaning)}</textarea></label>
+          <label class="mw-field"><span>Sentence you met it in</span><textarea name="s" rows="2" maxlength="${T.s}">${esc(w.s)}</textarea></label>
           ${kanji.length ? `<label class="srow"><span>Also learn its kanji <span class="kana">${kanji.map(esc).join(' ')}</span><small>When the word is learned, so are those you haven’t learned yet</small></span>
             <input type="checkbox" name="k" ${w.k ? 'checked' : ''} ${w.stage ? 'disabled' : ''}></label>` : ''}
           <div class="btns left">

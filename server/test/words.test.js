@@ -53,11 +53,29 @@ describe('progress format: words, inbox and prefs', () => {
 
   it('keeps live inbox items before removed ones when there are too many', () => {
     const inbox = {};
-    for (let i = 0; i < 2100; i++) inbox[`item${String(i).padStart(4, '0')}`] = i % 2 ? { x: 'w', at: i, t: i } : { del: 1, at: i, t: i };
+    for (let i = 0; i < 600; i++) inbox[`item${String(i).padStart(4, '0')}`] = i % 2 ? { x: 'w', at: i, t: i } : { del: 1, at: i, t: i };
     const p = prog({ inbox });
-    assert.equal(Object.keys(p.inbox).length, 2000);
-    assert.equal(Object.values(p.inbox).filter((e) => !e.del).length, 1050);
-    assert.ok(p.inbox.item2098 && !p.inbox.item0000, 'the newest removed ones are kept');
+    assert.equal(Object.keys(p.inbox).length, 500);
+    assert.equal(Object.values(p.inbox).filter((e) => !e.del).length, 300);
+    assert.ok(p.inbox.item0598 && !p.inbox.item0000, 'the newest removed ones are kept');
+  });
+
+  it('keeps text short, so a big pool still fits', () => {
+    const long = 'あ'.repeat(300);
+    const p = prog({ words: { 'w:紙:かみ': word(1, { m: long, s: long, tag: long }) }, inbox: { abc123: { x: long, s: long, at: 1, t: 1 } } });
+    const w = p.words['w:紙:かみ'], i = p.inbox.abc123;
+    assert.deepEqual([w.m.length, w.s.length, w.tag.length, i.x.length, i.s.length], [M.TEXT.m, M.TEXT.s, M.TEXT.tag, M.TEXT.x, M.TEXT.s]);
+    // 2,000 words of your own, each with a meaning, a sentence and its two cards, stay well under the server's 4 MiB.
+    const words = {}, cards = {};
+    const c = { state: 2, stab: 12.345678, diff: 5.28243442, due: 2e12, ok: 4, bad: 1, last: 1.8e12, t: 1.8e12, at: 1.79e12 };
+    for (let n = 0; n < 2000; n++) {
+      const id = `w:語${n.toString(36)}葉:ご${n.toString(36)}ば`;
+      words[id] = word(1.8e12 + n, { m: 'a made-up meaning, with a second gloss', s: '昨日、駅の近くの本屋でこの言葉を初めて見かけました。' });
+      cards[id + '|meaning'] = c; cards[id + '|reading'] = c;
+    }
+    const big = prog({ words, cards });
+    assert.ok(Buffer.byteLength(JSON.stringify(big.words)) < 500e3);
+    assert.ok(Buffer.byteLength(JSON.stringify(big)) < 1.2e6);
   });
 
   it('merges per entry, the newer change winning, in either order', () => {
@@ -144,6 +162,15 @@ describe('My words rules', () => {
 
   it('estimates minutes a day for each goal', () => {
     assert.deepEqual(W.GOALS.map(W.minutesFor), [10, 21, 31, 42]);
+  });
+
+  it('fits a dictionary meaning into the space a word keeps', () => {
+    assert.equal(W.fitMeaning(['paper'], 200), 'paper');
+    assert.equal(W.fitMeaning(['to eat', 'to live on'], 200), 'to eat; to live on');
+    assert.equal(W.fitMeaning(['to eat', 'x'.repeat(200)], 200), 'to eat', 'whole senses only');
+    assert.equal(W.fitMeaning(['to adopt (a method, proposal, etc.), to take (a measure, etc.)'], 40), 'to adopt (a method, proposal, etc.)…');
+    assert.equal(W.fitMeaning(['x'.repeat(300)], 200).length, 200);
+    assert.equal(W.fitMeaning([], 200), '');
   });
 });
 

@@ -28,6 +28,20 @@
     return m ? { word: m[1], reading: m[2] } : null;
   };
   const wordId = (word, reading) => `w:${word}:${reading}`;
+  // A dictionary entry's senses as one meaning of at most `max` characters: whole senses while they fit,
+  // or, if even the first doesn't, the first cut after its last whole word that fits, with "…".
+  function fitMeaning(senses, max) {
+    let out = '';
+    for (const m of senses) {
+      const next = out ? `${out}; ${m}` : m;
+      if (next.length > max) break;
+      out = next;
+    }
+    if (out || !senses.length) return out;
+    const cut = senses[0].slice(0, max - 1);
+    const at = Math.max(cut.lastIndexOf(', '), cut.lastIndexOf(' '));
+    return (at > 0 ? cut.slice(0, at) : cut).replace(/[,;\s]+$/, '') + '…';
+  }
   const live = (e) => !!e && !e.del;
 
   // Words waiting to be learned: in the pool, not removed, no cards yet. Captured words first (they were met
@@ -201,12 +215,12 @@
     return {
       GOALS, DEFAULT_GOAL, MAX_GOAL, BATCH, SOURCE_NAMES, minutesFor, pileLimit,
       apply, entry, removed, add, update, remove, nextJlpt, addJlpt, goal, setGoal, doneToday, queued, all, stageOf,
-      lessonUnits, wordId, parseId,
+      lessonUnits, wordId, parseId, fitMeaning,
       sentence: (id) => (entry(id) && entry(id).s) || '',
       inPool: (id) => !!entry(id) || learned(id),
       gate: (dueNow, dueDay) => gate({ goal: goal(), doneToday: doneToday(), dueNow, dueDay, queued: queued().length }),
     };
   }
 
-  return { GOALS, DEFAULT_GOAL, MAX_GOAL, BATCH, minutesFor, pileLimit, queue, learnedOn, gate, goalOf, parseId, wordId, browser };
+  return { GOALS, DEFAULT_GOAL, MAX_GOAL, BATCH, minutesFor, pileLimit, queue, learnedOn, gate, goalOf, parseId, wordId, fitMeaning, browser };
 });
