@@ -134,7 +134,7 @@ function createLink(opts) {
 
   async function exchange(l, progress) {
     try {
-      return theirProgress(await call(l.site, 'sync', { client: M.FORMAT, progress }, l.token), l.site);
+      return theirProgress(await call(l.site, 'sync', { client: M.FORMAT, progress: M.pack(progress) }, l.token), l.site);
     } catch (e) {
       // The other site refuses a client older than itself (server.js, POST /api/sync).
       if (e.status === 409) throw newerThere(l.site);

@@ -379,6 +379,8 @@ const routes = {
     if (link) link.touched(user.id).catch(() => {}); // a linked account syncs with the other site soon
     usage.add({ syncs: 1 });
     usage.seen('accounts', user.id).catch(() => {});
+    // The reply isn't packed (merge.js pack()): it's gzipped, nothing limits its size, and the deploy's check
+    // (tools/cloud-run.sh) reads its cards. Clients read either form.
     return { format: M.FORMAT, progress, stats: M.stats(progress) };
   },
 

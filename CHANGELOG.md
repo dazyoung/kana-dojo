@@ -24,9 +24,13 @@ into the next release, commits it and tags it (see README → Versions and relea
   (it was FSRS-5). New cards get their first-day reviews again (15 min, 1 h and 4 h after the lesson) before FSRS's
   waits in days, and a missed card one an hour later. Waits of 3 days or more spread by FSRS's own fuzz. Old
   level cards convert card by card wherever they turn up. Mastered starts at a month's stability, as it did
-  before FSRS, and a card's details show its stability and difficulty. Cards store stability and difficulty to 4
-  significant digits, which keeps a learner with every JLPT card under the 4 MB an account may store. Cards gain
-  an optional `step` without a new progress format, so copies on either side of this change still sync.
+  before FSRS, and a card's details show its stability and difficulty.
+- **MAJOR: progress format 7.** Progress is stored and sent packed: cards grouped by character or word, each
+  a short list of numbers, with times counted from 2020. A learner with every JLPT card learned (23,097 cards)
+  now takes 1.4 MB instead of 3.9 MB, well inside the 4 MB an account may store and Safari's ~5 MB for a site.
+  To fit, cards keep stability to 3 significant digits, difficulty to 2 decimals, and due and learned times to
+  the minute. Progress from every earlier format converts, card by card, wherever it turns up: an old page's
+  answers, an import or a snapshot. Pages still running format 6 are asked to reload, as with every format change.
 - Typed answers and romaji for loanwords with small vowels and ヴ now read properly: フォ is "fo", ティ "ti",
   ウィ "wi", シェ "she", ヴァ "va" (スマートフォン is "sumaatofon", not "sumaatofuon").
 - Linked accounts: a self-hosted copy can keep an account in sync, both ways, with an account on the public site

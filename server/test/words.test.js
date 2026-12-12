@@ -18,10 +18,11 @@ const word = (t, more = {}) => ({ src: 'typed', at: t, t, ...more });
 
 describe('progress format: words, inbox and prefs', () => {
   it('converts format 5 and older progress, which have none of them', () => {
-    const p = M.clean({ v: 5, gen: 3, cards: { 'あ|read': card(10) }, log: {} });
-    assert.equal(p.v, 6);
+    const T = Date.UTC(2026, 10, 1, 9); // cards keep `at` to the minute: a real time, not 10 ms after 1970
+    const p = M.clean({ v: 5, gen: 3, cards: { 'あ|read': card(T) }, log: {} });
+    assert.equal(p.v, M.FORMAT);
     assert.deepEqual([p.words, p.inbox, p.prefs], [{}, {}, {}]);
-    assert.deepEqual(p.cards['あ|read'], { ...card(10), step: 0 }, 'FSRS cards are kept as they are (step 0 when missing)');
+    assert.deepEqual(p.cards['あ|read'], { ...card(T), step: 0 }, 'FSRS cards are kept as they are (step 0 when missing)');
     assert.equal(p.gen, 3);
     const old = M.clean({ v: 4, gen: 0, cards: { 'あ|read': { level: 6, due: 50, ok: 1, bad: 0, last: 10, t: 10, at: 10 } }, log: {} });
     assert.deepEqual([old.words, old.inbox, old.prefs], [{}, {}, {}]);

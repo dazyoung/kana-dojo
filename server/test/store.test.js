@@ -195,7 +195,7 @@ for (const b of BACKENDS) {
       const { a, store, clock } = setup(b);
       const u = await a.createUser('big', 'password123');
       const big = prog(many(20000, clock.t));
-      assert.ok(Buffer.byteLength(JSON.stringify(big)) > 2.5e6);
+      assert.ok(Buffer.byteLength(JSON.stringify(M.pack(M.clean(big)))) > 1.5e6, 'stored (packed) it takes several documents');
       await a.syncProgress(u.id, big);
       assert.deepEqual(await a.getProgress(u.id), M.clean(big));
       clock.t += DAY; // the next day's change keeps a snapshot of it
@@ -207,7 +207,7 @@ for (const b of BACKENDS) {
     it('refuses progress over 4 MB', async () => {
       const { a, store, clock } = setup(b);
       const u = await a.createUser('toobig', 'password123');
-      await assert.rejects(a.syncProgress(u.id, prog(many(34000, clock.t))), { code: 'TOO_BIG' });
+      await assert.rejects(a.syncProgress(u.id, prog(many(50000, clock.t))), { code: 'TOO_BIG' }); // 4.25 MB packed
       assert.equal(await a.getProgress(u.id), null);
       await store.close();
     });
