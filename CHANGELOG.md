@@ -12,6 +12,11 @@ into the next release, commits it and tags it (see README → Versions and relea
 
 ## Unreleased
 
+- Reviews are scheduled with FSRS, the Free Spaced Repetition Scheduler Anki uses, instead of the fixed 12-level
+  ladder, for kana, kanji and words. It adapts to how hard each card is. Correct counts as Good, wrong as Again.
+  New setting: Desired retention (default 90%). Stages on the charts and stats now come from card stability.
+  Existing cards convert when progress loads (stability from the level's wait, due date kept); the progress
+  format is now 5.
 - The choice of what Review includes (hiragana, katakana, kanji, words) moved from its own row into a small
   menu on the Review button, with how many are due in each. The saved choice is unchanged.
 - Deploys come from GitHub Actions: every merge to `main` runs the tests, deploys to staging, checks it there,

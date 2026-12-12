@@ -115,20 +115,24 @@ involved and no cookies are used:
      numbered guide, then over a faint guide, then with only dots where each stroke starts, then twice
      from memory
    - then do a short quiz on the whole set.
-2. **Do your reviews** whenever the Review button shows cards due. This is spaced repetition: each
-   correct answer moves a card up a level and pushes its next review further out. New cards get several
-   short reviews on their first day, then the gaps grow to days, weeks and months:
+2. **Do your reviews** whenever the Review button shows cards due. Reviews are scheduled with
+   [FSRS](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler), the Free Spaced Repetition
+   Scheduler Anki uses (`js/fsrs.js`, with its default parameters). It keeps track of how stable each card is
+   in your memory and how hard it is, so easy cards wait longer and hard ones come back sooner. A correct answer
+   counts as Good and a miss as Again; a miss brings the card back within the hour. New cards are first reviewed
+   after 15 minutes. Waits over 2 days vary by ±10% so cards spread out. *Settings → Desired retention* (80–95%,
+   default 90%) sets how likely you want to be to remember a card when it's due: higher means more reviews.
+   The charts and stats group cards into stages:
 
-   | Stage | Levels | Next review after |
-   | --- | --- | --- |
-   | Seen | 1–4 | 15 min → 1 h → 4 h → 8 h |
-   | Learning | 5–7 | 1 day → 2 days → 4 days |
-   | Familiar | 8–9 | 1 week → 2 weeks |
-   | Mastered | 10–12 | 1 month → 2 months → 4 months |
+   | Stage | Card |
+   | --- | --- |
+   | Seen | first day of reviews |
+   | Learning | stability under a week |
+   | Familiar | stability of 1–3 weeks |
+   | Mastered | stability of 3 weeks or more |
 
-   A miss drops the card back (1 level while Seen, 2 while Learning or Familiar, 3 when Mastered) and
-   brings it back within the hour. Each wait varies by ±10% so cards spread out. The waits are set in
-   `INTERVALS` in `js/srs.js`.
+   Progress from before FSRS converts when it's loaded: each card's stability comes from the wait of its old
+   level and its due date is kept.
 3. **Add the next lesson when reviews are done.** A good pace is one lesson a day. That covers the 46
    basic hiragana in about 10 days, and all hiragana (with ゛/゜ and the きゃ-type combos) in about 2 weeks.
    Then switch the tab to カタカナ and do the same, then on to 漢字 (kanji) and 単語 (words).
@@ -252,6 +256,7 @@ css/style.css       styles (light + dark)
 js/app.js           screens: home, lessons, reviews, words, settings
 js/writer.js        handwriting pad: pointer/pen input, stroke animation, stroke matching
 js/srs.js           progress storage (in the browser) + spaced-repetition scheduling
+js/fsrs.js          the FSRS algorithm (tested in server/test/fsrs.test.js)
 js/sync.js          accounts + syncing progress with the server
 js/merge.js         progress format and merging (shared by the browser and the server)
 js/usage.js         anonymous usage counts sent to the server (Settings can turn it off)
