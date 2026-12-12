@@ -1,7 +1,8 @@
 // Progress format + merging. Shared by the browser (window.KanaMerge) and the server (require).
 //
-// Progress (format 4):
-//   { v: 5, gen, cards: { "あ|read": { state, stab, diff, due, ok, bad, last, t, at } }, log: { "2026-11-24": { <device>: { n, ok } } } }
+// Progress (format 6):
+//   { v: 6, gen, cards: { "あ|read": { state, stab, diff, due, ok, bad, last, t, at } }, log: { "2026-11-24": { <device>: { n, ok } } },
+//     words: { "w:紙:かみ": { src, at, t, tag?, m?, s?, k? } }, inbox: { <id>: { x, s?, via?, at, t } }, prefs: { dailyGoal: { v, t } } }
 //
 // - cards: one per character+skill. `state`, `stab` (days) and `diff` are the FSRS memory state (see fsrs.js),
 //   `at` is when it was learned (0 if learned before that was recorded). Units are kana, kanji, or words as "w:word:reading"; `t` is when the card last changed; when two
@@ -10,11 +11,24 @@
 //   correctly no matter how often they sync (each device's count only ever grows).
 // - gen: bumped (set to the current time) by "Reset" and "Import". Progress from an older
 //   generation is replaced, not merged, so a reset doesn't get undone by another device.
+// - words: My words (js/words.js), the words the learner chose, by unit id. `src` is where it came from
+//   (jlpt, typed, captured or imported), `at` when it was added, `t` when it last changed, `tag` a label for
+//   the source (a JLPT level or a deck's name), `m` its meaning (for words outside the JLPT list, or the
+//   learner's own wording), `s` a sentence it was met in, `k: 1` to learn its kanji with it. A word is in the
+//   queue until it has cards. Removing one leaves { del: 1, at, t }, so it doesn't come back from a device that
+//   still has it; adding it again later is a newer change and wins.
+// - inbox: text captured to sort out later (#9): `x` the text, `s` a sentence it came with, `via` how it was
+//   captured. Confirming or discarding an item leaves { del: 1, at, t }.
+// - prefs: settings that belong to the account rather than the device, each { v: value, t: when set }:
+//   dailyGoal (new words a day). Keys this version doesn't know are kept as they are (a number, true/false or
+//   a short string), so a newer page can add one without a new format.
+// - In words, inbox and prefs, the entry changed last wins when two devices both changed it.
 //
 // Older formats are converted when cleaned: format 1 (one answer count per day) and formats 1–2,
 // whose levels were 1–8 on a slower timeline (4h, 1d, 2d, 4d, 8d, 16d, 35d, 90d). Each old level
 // moves to the format 3 level with the nearest wait. Formats 1–4 scheduled with a fixed 12-level ladder:
-// those cards get the stability of their level's wait and keep their due date.
+// those cards get the stability of their level's wait and keep their due date. Formats 1–5 had no words,
+// inbox or prefs: they start empty.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -23,8 +37,14 @@
   const CARD_KEY = /^[^|\s]{1,60}\|[a-z]{1,16}$/; // unit (kana, kanji or "w:word:reading") | skill
   const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
   const DEVICE = /^[a-z0-9]{3,32}$/;
-  const LIMITS = { cards: 50000, days: 20000, devicesPerDay: 50 };
-  const FORMAT = 5; // 5: FSRS scheduling (state, stab, diff) instead of levels. 4: kanji and word cards
+  const LIMITS = { cards: 50000, days: 20000, devicesPerDay: 50, words: 20000, inbox: 2000, prefs: 50 };
+  const FORMAT = 6; // 6: words, inbox and prefs (My words). 5: FSRS scheduling (state, stab, diff) instead of levels. 4: kanji and word cards
+  const WORD_KEY = /^(?=[^|\s]{1,60}$)w:[^:]+:[^:]+$/; // a word's unit id, short enough for its cards (CARD_KEY)
+  const INBOX_KEY = /^[a-z0-9]{6,32}$/;
+  const PREF_KEY = /^[a-z][a-zA-Z0-9]{0,31}$/;
+  const SOURCES = ['jlpt', 'typed', 'captured', 'imported'];
+  // Prefs this version knows, and the values each may take.
+  const PREFS = { dailyGoal: (v) => (typeof v === 'number' && v >= 0 && v <= 200 ? Math.round(v) : undefined) };
   const OLD_LEVELS = [0, 3, 5, 6, 7, 8, 9, 10, 11]; // format 1–2 level → format 3 level
   // The wait after reaching each level of formats 3–4 (level 0 = not learned yet), in days.
   const LEVEL_DAYS = [0, 15 / 1440, 1 / 24, 4 / 24, 8 / 24, 1, 2, 4, 7, 14, 30, 60, 120];
@@ -34,7 +54,8 @@
   const num = (x, d = 0) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
   const int = (x, lo, hi) => Math.min(hi, Math.max(lo, Math.round(num(x))));
 
-  const empty = (gen = 0) => ({ v: FORMAT, gen, cards: {}, log: {} });
+  const text = (x, max) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
+  const empty = (gen = 0) => ({ v: FORMAT, gen, cards: {}, log: {}, words: {}, inbox: {}, prefs: {} });
 
   // `ladder`: the card comes from a version that used levels (formats 1–4); `oldLevels`: formats 1–2.
   function cleanCard(c, ladder, oldLevels) {
@@ -57,6 +78,52 @@
       state, stab, diff, due: num(c.due), ok: int(c.ok, 0, 1e9), bad: int(c.bad, 0, 1e9),
       last, t: num(c.t, last), at: num(c.at),
     };
+  }
+
+  // A removed word or inbox item keeps only when it was added and removed.
+  const gone = (e) => ({ del: 1, at: num(e.at), t: num(e.t) });
+  function cleanWord(e) {
+    if (!isObj(e)) return null;
+    if (e.del) return gone(e);
+    const w = { src: SOURCES.includes(e.src) ? e.src : 'typed', at: num(e.at), t: num(e.t, num(e.at)) };
+    const tag = text(e.tag, 80), m = text(e.m, 500), sentence = text(e.s, 500);
+    if (tag) w.tag = tag;
+    if (m) w.m = m;
+    if (sentence) w.s = sentence;
+    if (e.k) w.k = 1;
+    return w;
+  }
+  function cleanInbox(e) {
+    if (!isObj(e)) return null;
+    if (e.del) return gone(e);
+    const x = text(e.x, 200);
+    if (!x) return null;
+    const i = { x, at: num(e.at), t: num(e.t, num(e.at)) };
+    const sentence = text(e.s, 500), via = text(e.via, 24);
+    if (sentence) i.s = sentence;
+    if (via) i.via = via;
+    return i;
+  }
+  function cleanPref(k, e) {
+    if (!isObj(e)) return null;
+    const v = PREFS[k] ? PREFS[k](e.v)
+      : typeof e.v === 'number' && Number.isFinite(e.v) || typeof e.v === 'boolean' ? e.v
+        : typeof e.v === 'string' && e.v.length <= 200 ? e.v : undefined;
+    return v === undefined ? null : { v, t: num(e.t) };
+  }
+  // Cleans each entry of a map, keeping at most `max`: live entries before removed ones, newest first.
+  function cleanMap(src, keyOk, cleanOne, max) {
+    const out = {};
+    if (!isObj(src)) return out;
+    let entries = [];
+    for (const k of Object.keys(src)) {
+      if (!keyOk.test(k)) continue;
+      const e = cleanOne(src[k], k);
+      if (e) entries.push([k, e]);
+    }
+    if (entries.length > max) entries = entries.sort((a, b) => (!b[1].del - !a[1].del) || b[1].t - a[1].t).slice(0, max);
+    for (const [k, e] of entries) out[k] = e;
+    return out;
   }
 
   // Validate and normalise. Also accepts the old v1 format (a log entry per day: { n, ok }),
@@ -95,7 +162,28 @@
         if (Object.keys(devs).length) { out.log[day] = devs; n++; }
       }
     }
+    out.words = cleanMap(p.words, WORD_KEY, cleanWord, LIMITS.words);
+    out.inbox = cleanMap(p.inbox, INBOX_KEY, cleanInbox, LIMITS.inbox);
+    out.prefs = cleanMap(p.prefs, PREF_KEY, (e, k) => cleanPref(k, e), LIMITS.prefs);
     return out;
+  }
+
+  // Of two versions of a word, inbox item or pref, the one changed last; on a tie, the same one on every device.
+  function pickNewer(a, b) {
+    if (a.t !== b.t) return a.t > b.t ? a : b;
+    const ja = JSON.stringify(a), jb = JSON.stringify(b);
+    return ja >= jb ? a : b;
+  }
+  function mergeMap(a, b) {
+    const out = { ...(a || {}) };
+    for (const [k, e] of Object.entries(b || {})) out[k] = out[k] ? pickNewer(out[k], e) : e;
+    return out;
+  }
+  function sameMap(a, b) {
+    const ka = Object.keys(a || {}), kb = Object.keys(b || {});
+    if (ka.length !== kb.length) return false;
+    for (const k of ka) if (!b[k] || JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
+    return true;
   }
 
   // Which of two versions of the same card to keep. Deterministic, so every device and the
@@ -122,6 +210,10 @@
         }
       }
     }
+    // Either side may lack these (progress from before format 6): what the other side has is kept.
+    out.words = mergeMap(a.words, b.words);
+    out.inbox = mergeMap(a.inbox, b.inbox);
+    out.prefs = mergeMap(a.prefs, b.prefs);
     return copy(out);
   }
 
@@ -141,14 +233,15 @@
       if (!y || Object.keys(x).length !== Object.keys(y).length) return false;
       for (const d of Object.keys(x)) if (!y[d] || x[d].n !== y[d].n || x[d].ok !== y[d].ok) return false;
     }
-    return true;
+    return sameMap(a.words, b.words) && sameMap(a.inbox, b.inbox) && sameMap(a.prefs, b.prefs);
   }
 
   const copy = (p) => JSON.parse(JSON.stringify(p));
   const stats = (p) => ({
     cards: Object.keys(p.cards).length,
+    words: Object.values(p.words || {}).filter((w) => !w.del).length,
     answers: Object.values(p.log).reduce((s, devs) => s + Object.values(devs).reduce((t, e) => t + e.n, 0), 0),
   });
 
-  return { empty, clean, merge, same, copy, stats, DEVICE, FORMAT };
+  return { empty, clean, merge, same, copy, stats, DEVICE, FORMAT, WORD_KEY, INBOX_KEY, SOURCES, PREFS };
 });

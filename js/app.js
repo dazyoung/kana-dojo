@@ -26,7 +26,8 @@
     return info(u).write && writeOn() ? ['read', 'write'] : ['read'];
   };
   const reviewScriptOn = (sc) => (S.settings.reviewScripts || {})[sc] !== false;
-  const reviewFilter = (u, skill) => !!K.info[u] && reviewScriptOn(scriptOf(u)) && (skill !== 'write' || writeOn());
+  const reviewFilter = (u, skill) => !!K.info[u] && !K.info[u].removed && reviewScriptOn(scriptOf(u)) && (skill !== 'write' || writeOn());
+  const MW = window.MyWords; // My words (js/mywords.js): the Words tab's own pool, queue and daily goal
   const REVIEW_SCRIPTS = ['hiragana', 'katakana', 'kanji', 'vocab'];
   let reviewMenuOpen = false; // the Review button's "includes" menu, kept open across home re-renders
   // Short label for the chip on the Review button: "All", "Kana", "All but Words", "Hiragana, Kanji", "None".
@@ -59,7 +60,7 @@
   const DONATE_NAME = /buymeacoffee\.com$/.test(DONATE_HOST) ? 'Buy Me a Coffee' : DONATE_HOST;
   const donateHTML = (text = '☕ Buy me a coffee') => (DONATE_URL
     ? `<a class="donate" href="${esc(DONATE_URL)}" target="_blank" rel="noopener">${text}</a>` : '');
-  const CREDIT = '<p class="credit">Kanji data: KANJIDIC (EDRDG) · stroke order: KanjiVG · JLPT levels: Jonathan Waller (unofficial) · <button class="btn link" data-act="sources">Sources</button></p>';
+  const CREDIT = '<p class="credit">Kanji data: KANJIDIC (EDRDG) · dictionary: JMdict (EDRDG) · stroke order: KanjiVG · JLPT levels: Jonathan Waller (unofficial) · <button class="btn link" data-act="sources">Sources</button></p>';
   const hasStrokes = (u) => !!(window.STROKES && window.STROKES[u]);
 
   if (!S.settings.answerMode) {
@@ -234,6 +235,7 @@
   function renderHome() {
     sess = null;
     lesson = null;
+    if (window.Words) window.Words.apply(); // progress may have changed (sync, import, reset)
     const sc = S.settings.script;
     const due = S.due(reviewFilter).length;
     const nextDue = S.nextDue(reviewFilter);
@@ -309,6 +311,7 @@
             ${deck ? '' : `<button class="btn" data-act="words" ${nWords ? '' : 'disabled'}>Words <small>${nWords}</small></button>`}
           </div>
         </div>
+        ${sc === 'vocab' && MW ? MW.homeHTML(reviewFilter) : ''}
       </section>
 
       <div class="chart-head">
@@ -511,7 +514,7 @@
     } else if (it.type === 'meaning' || it.type === 'reading') {
       const means = esc(D.meaningText(it.unit)), reads = esc(D.readingsText(it.unit));
       setFb(correct ? 'ok' : 'bad', `${correct ? '✓' : `${esc(D.display(it.unit))} =`} <b>${it.type === 'meaning' ? means : reads}</b>
-        <div class="fb-sub">${it.type === 'meaning' ? reads : means}</div>`);
+        <div class="fb-sub">${it.type === 'meaning' ? reads : means}</div>${MW ? MW.sentenceHTML(it.unit) : ''}`);
     } else if (extra.write) {
       const s = extra.write;
       setFb(correct ? 'ok' : 'bad', correct
@@ -771,7 +774,8 @@
           <div class="big kana word">${esc(i.word)}</div>
           <div class="meet-romaji kana">${esc(i.reading)} <button class="icon" data-act="speak" data-t="${esc(i.reading)}" aria-label="Play sound">🔊</button></div>
           <div class="meet-mean">${esc(i.meaning)}</div>
-          <div class="muted">N${i.level} word</div>
+          <div class="muted">${MW ? MW.levelText(u, true) : `N${i.level} word`}</div>
+          ${MW ? MW.sentenceHTML(u) : ''}
           ${ks.length ? `<div class="exs">${ks.map(kanjiRow).join('')}</div>` : ''}
         </div>
       </div>`;
@@ -892,7 +896,7 @@
           <div>
             ${kanji ? `<div class="d-mean">${esc(i.meanings.join(', '))}</div>${readingsHTML(u)}`
     : `<div class="d-romaji kana">${esc(i.reading)} <button class="icon" data-act="speak" data-t="${esc(i.reading)}" aria-label="Play sound">🔊</button></div><div class="d-mean">${esc(i.meaning)}</div>`}
-            <div class="muted">JLPT N${i.level}${kanji ? ` · ${i.strokes} strokes` : ''}</div>
+            <div class="muted">${MW ? MW.levelText(u) : `JLPT N${i.level}`}${kanji ? ` · ${i.strokes} strokes` : ''}</div>
           </div>
         </div>
         ${strokes ? `
@@ -907,6 +911,7 @@
           </div>` : ''}
         ${ex.length ? `<h3>Words with ${u}</h3><div class="exs">${ex.map(wordRow).join('')}</div>` : ''}
         ${ks.length ? `<h3>Kanji in this word</h3><div class="exs">${ks.map(kanjiRow).join('')}</div>` : ''}
+        ${MW && !kanji ? MW.detailHTML(u) : ''}
         <div class="d-stats">${skillsFor(u).map((sk) => statLine(SKILL_NAME[sk][0].toUpperCase() + SKILL_NAME[sk].slice(1), u, sk)).join('')}</div>
         ${g && !groupLearned(g) ? `<button class="btn primary wide" data-act="learn-group" data-g="${g.id}">Learn “${esc(g.label)}” lesson</button>` : ''}
         ${CREDIT}
@@ -1614,6 +1619,11 @@
           <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC</a> dictionary file.
           These files are the property of the <a href="https://www.edrdg.org/" target="_blank" rel="noopener">Electronic Dictionary Research and Development Group</a>,
           and are used in conformance with the Group's <a href="https://www.edrdg.org/edrdg/licence.html" target="_blank" rel="noopener">licence</a> (CC BY-SA 4.0).</li>
+        <li><b>Dictionary</b> (looking up words for My words): this app uses the
+          <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project" target="_blank" rel="noopener">JMdict</a> dictionary file,
+          shortened to the first meanings of each entry. These files are the property of the
+          <a href="https://www.edrdg.org/" target="_blank" rel="noopener">Electronic Dictionary Research and Development Group</a>,
+          and are used in conformance with the Group's <a href="https://www.edrdg.org/edrdg/licence.html" target="_blank" rel="noopener">licence</a> (CC BY-SA 4.0).</li>
         <li><b>JLPT levels and vocabulary</b>: Jonathan Waller's JLPT lists (CC BY), via
           <a href="https://github.com/Bluskyo/JLPT_Vocabulary" target="_blank" rel="noopener">Bluskyo/JLPT_Vocabulary</a> (kanji levels) and
           <a href="https://github.com/jamsinclair/open-anki-jlpt-decks" target="_blank" rel="noopener">jamsinclair/open-anki-jlpt-decks</a> (words). Unofficial:
@@ -1757,5 +1767,5 @@
   U.visit();
 
   // Expose for debugging/tests.
-  window.KanaDojo = { renderHome, startLesson, startReview, startPractice, startWords, startWorkout, openDetail, get drill() { return drill; }, get sess() { return sess; }, get lesson() { return lesson; } };
+  window.KanaDojo = { renderHome, startLesson, startReview, modal, closeModal, startPractice, startWords, startWorkout, openDetail, get drill() { return drill; }, get sess() { return sess; }, get lesson() { return lesson; } };
 })();
