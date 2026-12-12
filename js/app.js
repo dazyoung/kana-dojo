@@ -200,8 +200,7 @@
   // Chart colour = stage (Seen, Learning, Familiar, Mastered) of the weaker of the character's cards.
   function tierOf(u) {
     if (!S.isLearned(u)) return 0;
-    const lv = Math.min(...skillsFor(u).map((sk) => S.level(u, sk) || 1));
-    return Math.max(1, S.stageOf(lv));
+    return Math.max(1, Math.min(...skillsFor(u).map((sk) => S.stageOf(S.card(u, sk)) || 1)));
   }
 
   function chartHTML(sc) {
@@ -635,7 +634,7 @@
   async function startPractice(skill) {
     const sc = S.settings.script;
     const pool = S.all((u, sk) => scriptOf(u) === sc && sk === skill)
-      .map((x) => ({ ...x, r: x.card.level + Math.random() * 2 }))
+      .map((x) => ({ ...x, r: Math.log2(x.card.stab + 1) * 2 + Math.random() * 2 }))
       .sort((a, b) => a.r - b.r)
       .slice(0, 20);
     if (skill === 'write') await D.loadStrokes(pool.map((d) => d.unit));
@@ -651,8 +650,8 @@
   // once more from memory, mixed up. Like Extra practice, it doesn't change when they're next due.
   const WORKOUT_SIZE = 5;
   const writeCards = (sc) => S.all((u, sk) => sk === 'write' && scriptOf(u) === sc);
-  // Weakest first: most often missed (smoothed, so 0 of 1 isn't worse than 1 of 5), then lowest level.
-  const weakness = (c) => (c.bad + 0.5) / (c.ok + c.bad + 1) + (12 - c.level) / 60 + Math.random() * 0.08;
+  // Weakest first: most often missed (smoothed, so 0 of 1 isn't worse than 1 of 5), then lowest stability.
+  const weakness = (c) => (c.bad + 0.5) / (c.ok + c.bad + 1) + (1 - Math.min(c.stab, 60) / 60) / 5 + Math.random() * 0.08;
   const weakestWritten = (sc, n) => writeCards(sc).filter((x) => hasStrokes(x.unit))
     .map((x) => ({ u: x.unit, w: weakness(x.card) }))
     .sort((a, b) => b.w - a.w).slice(0, n).map((x) => x.u);
@@ -875,7 +874,7 @@
   function statLine(label, u, skill) {
     const c = S.card(u, skill);
     if (!c) return `<div><span>${label}</span><span class="muted">not learned yet</span></div>`;
-    return `<div><span>${label}</span><span>${S.STAGES[S.stageOf(c.level)].name} · level ${c.level}/${S.MAX} · ${c.ok}✓ ${c.bad}✗ · review ${c.due <= Date.now() ? 'due now' : 'in ' + fmtWait(c.due - Date.now())}</span></div>`;
+    return `<div><span>${label}</span><span>${S.STAGES[S.stageOf(c)].name} · ${c.ok}✓ ${c.bad}✗ · review ${c.due <= Date.now() ? 'due now' : 'in ' + fmtWait(c.due - Date.now())}</span></div>`;
   }
 
   async function openDeckDetail(u) {
@@ -1240,7 +1239,7 @@
           <td><button class="chip kana" data-act="detail" data-u="${esc(x.unit)}">${esc(D.display(x.unit))}</button></td>
           <td>${esc(D.label(x.unit))} · ${SKILL_NAME[x.skill] || x.skill}</td>
           <td>${pct(x.card.ok, x.card.ok + x.card.bad)} <span class="muted">(${x.card.bad} missed)</span></td>
-          <td>${S.STAGES[S.stageOf(x.card.level)].name}</td></tr>`).join('')}
+          <td>${S.STAGES[S.stageOf(x.card)].name}</td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">Nothing yet: cards you miss often will show up here.</p>'}
     `, 'stats-sheet');
   }
@@ -1523,6 +1522,8 @@
           <select data-set="answerMode">${opt('answerMode', 'type', 'Type')}${opt('answerMode', 'choose', 'Choose')}</select></label>
         <label class="srow"><span>Stroke checking<small>How closely each stroke must match. “Off” = draw freely, then compare and grade yourself</small></span>
           <select data-set="leniency">${opt('leniency', 'strict', 'Strict')}${opt('leniency', 'normal', 'Normal')}${opt('leniency', 'relaxed', 'Relaxed')}${opt('leniency', 'off', 'Off (self-check)')}</select></label>
+        <label class="srow"><span>Desired retention<small>How likely you want to be to remember a card when it comes up for review. Higher means more reviews</small></span>
+          <select data-set="retention">${opt('retention', '0.8', '80%')}${opt('retention', '0.85', '85%')}${opt('retention', '0.9', '90% (default)')}${opt('retention', '0.95', '95%')}</select></label>
         <label class="srow"><span>Vary fonts when reading<small>Mincho, rounded, handwritten… builds real-world recognition</small></span>${chk('varyFont')}</label>
         <label class="srow"><span>Show romaji, meanings and readings on charts</span>${chk('chartRomaji')}</label>
         <label class="srow"><span>Share anonymous usage counts<small>Totals like characters practised, so the site’s owner can see how it’s used. No cookies, nothing that identifies you. <button type="button" class="btn link" data-act="privacy">More</button></small></span>${chk('shareUsage')}</label>

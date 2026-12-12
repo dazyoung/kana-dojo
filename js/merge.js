@@ -1,10 +1,10 @@
 // Progress format + merging. Shared by the browser (window.KanaMerge) and the server (require).
 //
 // Progress (format 4):
-//   { v: 4, gen, cards: { "あ|read": { level, due, ok, bad, last, t, at } }, log: { "2026-11-24": { <device>: { n, ok } } } }
+//   { v: 5, gen, cards: { "あ|read": { state, stab, diff, due, ok, bad, last, t, at } }, log: { "2026-11-24": { <device>: { n, ok } } } }
 //
-// - cards: one per character+skill. `level` is 1–12 (see INTERVALS in srs.js), `at` is when it was
-//   learned (0 if learned before that was recorded). Units are kana, kanji, or words as "w:word:reading"; `t` is when the card last changed; when two
+// - cards: one per character+skill. `state`, `stab` (days) and `diff` are the FSRS memory state (see fsrs.js),
+//   `at` is when it was learned (0 if learned before that was recorded). Units are kana, kanji, or words as "w:word:reading"; `t` is when the card last changed; when two
 //   devices both changed a card, the newer change wins.
 // - log: answers per day, counted separately per device so totals from several devices add up
 //   correctly no matter how often they sync (each device's count only ever grows).
@@ -13,7 +13,8 @@
 //
 // Older formats are converted when cleaned: format 1 (one answer count per day) and formats 1–2,
 // whose levels were 1–8 on a slower timeline (4h, 1d, 2d, 4d, 8d, 16d, 35d, 90d). Each old level
-// moves to the new level with the nearest wait.
+// moves to the format 3 level with the nearest wait. Formats 1–4 scheduled with a fixed 12-level ladder:
+// those cards get the stability of their level's wait and keep their due date.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -23,8 +24,11 @@
   const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
   const DEVICE = /^[a-z0-9]{3,32}$/;
   const LIMITS = { cards: 50000, days: 20000, devicesPerDay: 50 };
-  const FORMAT = 4; // 4: kanji and word cards (longer unit names); otherwise the same as 3
+  const FORMAT = 5; // 5: FSRS scheduling (state, stab, diff) instead of levels. 4: kanji and word cards
   const OLD_LEVELS = [0, 3, 5, 6, 7, 8, 9, 10, 11]; // format 1–2 level → format 3 level
+  // The wait after reaching each level of formats 3–4 (level 0 = not learned yet), in days.
+  const LEVEL_DAYS = [0, 15 / 1440, 1 / 24, 4 / 24, 8 / 24, 1, 2, 4, 7, 14, 30, 60, 120];
+  const DEFAULT_DIFF = 5;
 
   const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   const num = (x, d = 0) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
@@ -32,13 +36,25 @@
 
   const empty = (gen = 0) => ({ v: FORMAT, gen, cards: {}, log: {} });
 
-  function cleanCard(c, oldLevels) {
+  // `ladder`: the card comes from a version that used levels (formats 1–4); `oldLevels`: formats 1–2.
+  function cleanCard(c, ladder, oldLevels) {
     if (!isObj(c)) return null;
     const last = num(c.last);
-    let level = int(c.level, 0, 99);
-    if (oldLevels) level = OLD_LEVELS[Math.min(level, OLD_LEVELS.length - 1)];
+    let state, stab, diff;
+    if (ladder) {
+      let level = int(c.level, 0, 99);
+      if (oldLevels) level = OLD_LEVELS[Math.min(level, OLD_LEVELS.length - 1)];
+      level = Math.min(level, LEVEL_DAYS.length - 1);
+      state = level === 0 ? 0 : level <= 4 ? 1 : 2; // 1–4 were the first-day steps
+      stab = Math.max(0.01, LEVEL_DAYS[level]);
+      diff = DEFAULT_DIFF;
+    } else {
+      state = int(c.state, 0, 3);
+      stab = Math.min(36500, Math.max(0.01, num(c.stab, 0.01)));
+      diff = Math.min(10, Math.max(1, num(c.diff, DEFAULT_DIFF)));
+    }
     return {
-      level, due: num(c.due), ok: int(c.ok, 0, 1e9), bad: int(c.bad, 0, 1e9),
+      state, stab, diff, due: num(c.due), ok: int(c.ok, 0, 1e9), bad: int(c.bad, 0, 1e9),
       last, t: num(c.t, last), at: num(c.at),
     };
   }
@@ -48,13 +64,13 @@
   function clean(p, device = 'old') {
     const out = empty(isObj(p) ? num(p.gen) : 0);
     if (!isObj(p)) return out;
-    const oldLevels = num(p.v, 1) < 3;
+    const ladder = num(p.v, 1) < 5, oldLevels = num(p.v, 1) < 3;
     if (isObj(p.cards)) {
       let n = 0;
       for (const k of Object.keys(p.cards)) {
         if (n >= LIMITS.cards) break;
         if (!CARD_KEY.test(k)) continue;
-        const c = cleanCard(p.cards[k], oldLevels);
+        const c = cleanCard(p.cards[k], ladder, oldLevels);
         if (c) { out.cards[k] = c; n++; }
       }
     }
@@ -87,7 +103,7 @@
   function pickCard(a, b) {
     if (a.t !== b.t) return a.t > b.t ? a : b;
     if (a.ok + a.bad !== b.ok + b.bad) return a.ok + a.bad > b.ok + b.bad ? a : b;
-    if (a.level !== b.level) return a.level > b.level ? a : b;
+    if (a.stab !== b.stab) return a.stab > b.stab ? a : b;
     return a.due >= b.due ? a : b;
   }
 
@@ -116,7 +132,7 @@
     if (ka.length !== kb.length) return false;
     for (const k of ka) {
       const x = a.cards[k], y = b.cards[k];
-      if (!y || x.t !== y.t || x.level !== y.level || x.due !== y.due || x.ok !== y.ok || x.bad !== y.bad || x.at !== y.at) return false;
+      if (!y || x.t !== y.t || x.state !== y.state || x.stab !== y.stab || x.diff !== y.diff || x.due !== y.due || x.ok !== y.ok || x.bad !== y.bad || x.at !== y.at) return false;
     }
     const da = Object.keys(a.log), db = Object.keys(b.log);
     if (da.length !== db.length) return false;

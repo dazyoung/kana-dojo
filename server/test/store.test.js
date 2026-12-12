@@ -72,7 +72,7 @@ function setup(b) {
   const a = accounts(store, { now: () => clock.t });
   return { a, store, clock };
 }
-const card = (t, level = 1) => ({ level, due: t + 3600e3, ok: 1, bad: 0, last: t, t, at: t });
+const card = (t, stab = 1) => ({ state: 2, stab, diff: 5, due: t + 3600e3, ok: 1, bad: 0, last: t, t, at: t });
 const prog = (cards, gen = 0) => ({ v: M.FORMAT, gen, cards, log: {} });
 // n word cards with long names: lots of bytes per card, like real word cards.
 function many(n, t, tag = 'x') {
@@ -169,7 +169,7 @@ for (const b of BACKENDS) {
       // A newer change to the same card wins.
       clock.t += 60e3;
       const r3 = await a.syncProgress(u.id, prog({ 'あ|read': card(clock.t, 5) }));
-      assert.equal(r3.cards['あ|read'].level, 5);
+      assert.equal(r3.cards['あ|read'].stab, 5);
       // Nothing new: nothing is written.
       const before = await store.getProgress(u.id);
       clock.t += 60e3;
