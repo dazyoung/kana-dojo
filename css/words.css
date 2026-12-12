@@ -71,9 +71,23 @@
 .mw-g.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .mw-g input { width: 100%; max-width: 5em; padding: 2px 6px; text-align: center; font-size: 18px; font-weight: 700; }
 
+.mw-eta { overflow-x: auto; margin-top: 16px; }
+.mw-eta table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.mw-eta caption { text-align: left; font-weight: 700; padding: 0 2px 6px; }
+.mw-eta th, .mw-eta td { padding: 6px 5px; text-align: right; white-space: nowrap; border-top: 1px solid var(--line); }
+.mw-eta thead th { border-top: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.mw-eta tr > :first-child { text-align: left; }
+.mw-eta td:nth-child(2) { color: var(--muted); }
+.mw-eta .on { background: color-mix(in srgb, var(--accent) 13%, transparent); font-weight: 700; }
+.mw-eta thead .on { color: var(--accent); }
+.mw-eta small { font-size: inherit; }
+
 @media (max-width: 560px) {
   .mw-res { grid-template-columns: 1fr auto; }
   .mw-m { grid-column: 1 / -1; grid-row: 2; }
   .mw-acts { grid-column: 2; grid-row: 1; }
   .mw-goals { grid-template-columns: repeat(3, 1fr); }
+  .mw-eta table { font-size: 13px; }
+  .mw-eta th, .mw-eta td { padding: 6px 3px; }
+  .mw-eta small { display: none; }
 }

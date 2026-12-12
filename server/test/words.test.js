@@ -164,6 +164,19 @@ describe('My words rules', () => {
     assert.deepEqual(W.GOALS.map(W.minutesFor), [10, 21, 31, 42]);
   });
 
+  it('works out how long each JLPT level takes, each counting the ones before it', () => {
+    const left = [{ level: 5, n: 100 }, { level: 4, n: 0 }, { level: 3, n: 1000 }, { level: 2, n: 7 }];
+    assert.deepEqual(W.levelDays(left, 0, 10), [10, 0, 110, 111], 'a level with nothing left is done (0)');
+    assert.deepEqual(W.levelDays(left, 20, 10), [12, 0, 112, 113], 'own words queued first push every level back');
+    assert.deepEqual(W.levelDays(left, 0, 15), [7, 0, 74, 74], 'part days round up');
+    assert.deepEqual(W.levelDays(left, 5, 0), [null, null, null, null], 'no goal, no end');
+  });
+
+  it('says a number of days briefly', () => {
+    assert.deepEqual([1, 2, 13, 14, 60, 61, 300, 700, 730, 913, 3650].map(W.spanText),
+      ['1 day', '2 days', '13 days', '2 wk', '9 wk', '2 mo', '10 mo', '23 mo', '2 yr', '2.5 yr', '10 yr']);
+  });
+
   it('fits a dictionary meaning into the space a word keeps', () => {
     assert.equal(W.fitMeaning(['paper'], 200), 'paper');
     assert.equal(W.fitMeaning(['to eat', 'to live on'], 200), 'to eat; to live on');

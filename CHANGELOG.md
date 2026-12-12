@@ -12,6 +12,9 @@ into the next release, commits it and tags it (see README → Versions and relea
 
 ## Unreleased
 
+- My words: under New words a day, a table of how long it takes to meet every word of each JLPT level (N5 first,
+  each level counting the ones before it) at 5, 10, 15 and 20 a day and at your own number, which updates as you
+  type.
 - **MAJOR.** Reviews are scheduled with FSRS, the Free Spaced Repetition Scheduler Anki uses,
   instead of the fixed 12-level ladder, for kana, kanji and words. It adapts to how hard each card is. Correct
   counts as Good, wrong as Again. New setting: Desired retention (default 90%). Stages on the charts and stats now
