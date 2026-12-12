@@ -3,6 +3,9 @@
   const info = () => window.KANA.info;
   const SMALL_Y = 'ゃゅょャュョ';
   const VOWEL_KANA = { a: 'あ', i: 'い', u: 'う', e: 'え', o: 'お' };
+  // Small vowels in loanwords (フォ fo, ティ ti, ウィ wi, シェ she) and ヴ.
+  const SMALL_V = { ぁ: 'a', ぃ: 'i', ぅ: 'u', ぇ: 'e', ぉ: 'o', ァ: 'a', ィ: 'i', ゥ: 'u', ェ: 'e', ォ: 'o' };
+  const VU = { ゔ: 'vu', ヴ: 'vu' };
 
   const MACRONS = { ā: 'aa', ī: 'ii', ū: 'uu', ē: 'ee', ō: 'oo' };
   // Lower-case, drop spaces and punctuation; a macron (ō) becomes a doubled vowel (oo).
@@ -22,15 +25,26 @@
     return s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
   }
 
-  // Kana word -> Hepburn romaji (ん as "n", っ doubles, ー repeats the vowel).
+  // Kana word -> Hepburn romaji (ん as "n", っ doubles, ー repeats the vowel, フォ is fo).
   function kanaToRomaji(word) {
     let out = '';
     let dbl = false;
+    let last = '';
     for (const u of units(word)) {
       if (u === 'っ' || u === 'ッ') { dbl = true; continue; }
       if (u === 'ー') { out += out.slice(-1); continue; }
-      const r = info()[u] ? info()[u].romaji[0] : u;
-      out += dbl ? (r.startsWith('ch') ? 't' : r[0]) + r : r;
+      const v = SMALL_V[u];
+      if (v && last) {
+        // The small vowel replaces the one before: fu+ォ fo, te+ィ ti, shi+ェ she; u+ィ wi, i+ェ ye, ku+ァ kwa.
+        const base = last === 'u' ? 'w' : last === 'i' ? 'y' : /^(fu|tsu|vu)$/.test(last) || !last.endsWith('u') || v === 'u' ? last.slice(0, -1) : last.slice(0, -1) + 'w';
+        out = out.slice(0, out.length - last.length) + base + v;
+        last = '';
+        continue;
+      }
+      const r = VU[u] || (info()[u] ? info()[u].romaji[0] : v || u);
+      const piece = dbl ? (r.startsWith('ch') ? 't' : r[0]) + r : r;
+      out += piece;
+      last = piece === r ? r : '';
       dbl = false;
     }
     return out;
@@ -76,7 +90,7 @@
     for (const ch of h) {
       if (ch === 'ー' && out) {
         const prev = units(out).pop();
-        const r = info()[prev] ? info()[prev].romaji[0] : 'a';
+        const r = SMALL_V[prev] || (VU[prev] || '') || (info()[prev] ? info()[prev].romaji[0] : 'a');
         out += VOWEL_KANA[r.slice(-1)] || '';
       } else out += ch;
     }

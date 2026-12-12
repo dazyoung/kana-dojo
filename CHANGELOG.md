@@ -17,6 +17,8 @@ into the next release, commits it and tags it (see README → Versions and relea
   New setting: Desired retention (default 90%). Stages on the charts and stats now come from card stability.
   Existing cards convert when progress loads (stability from the level's wait, due date kept); the progress
   format is now 5.
+- Typed answers and romaji for loanwords with small vowels and ヴ now read properly: フォ is "fo", ティ "ti",
+  ウィ "wi", シェ "she", ヴァ "va" (スマートフォン is "sumaatofon", not "sumaatofuon").
 - The choice of what Review includes (hiragana, katakana, kanji, words) moved from its own row into a small
   menu on the Review button, with how many are due in each. The saved choice is unchanged.
 - Deploys come from GitHub Actions: every merge to `main` runs the tests, deploys to staging, checks it there,
