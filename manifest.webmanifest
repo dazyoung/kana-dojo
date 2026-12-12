@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Kana Dojo",
+  "short_name": "Kana Dojo",
+  "description": "Learn to read and write Japanese: kana, JLPT kanji and words, with spaced repetition and handwriting practice.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f1e8",
+  "theme_color": "#f5f1e8",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

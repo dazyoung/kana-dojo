@@ -3,7 +3,8 @@
 FROM node:22-slim
 ENV NODE_ENV=production KANA_STORE=firestore TRUST_PROXY=1
 WORKDIR /app
-COPY package.json index.html icon.png ./
+COPY package.json index.html icon.png manifest.webmanifest sw.js ./
+COPY icons icons
 COPY css css
 COPY js js
 COPY data data

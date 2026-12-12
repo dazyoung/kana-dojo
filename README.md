@@ -14,8 +14,8 @@ node server/server.js        # then open http://localhost:8000   (or: npm start)
 ./serve.sh [port]            # same, and prints the address to use from other devices on your network
 ```
 
-Other devices on the same network can open `http://<this computer's name or IP>:8000`. On an iPad or
-iPhone, Share → **Add to Home Screen** makes it open full-screen like an app (on a Mac, Safari's File → **Add to Dock**). Once opened, a service worker keeps the app's files on the device, so it opens and runs reviews offline; stroke data is saved as it's used, and a new version is picked up (and the page reloaded) soon after a deploy. It needs an `https://` address or `localhost`; browsers don't allow service workers on plain `http://` addresses on a network.
+Other devices on the same network can open `http://<this computer's name or IP>:8000`. To install it as
+an app and use it offline, see [Install it and use it offline](#install-it-and-use-it-offline).
 
 Edits to the app's files (html/css/js) show up on the next page reload; edits to `server/` need a
 restart. You can also open `index.html` straight from disk: everything works except accounts and
@@ -42,6 +42,27 @@ Server options (each can also be set with the environment variable shown):
 | `--proxy-nets` | `KANA_PROXY_NETS` | none | networks of proxies in front of the `--trust-proxy` ones (e.g. Firebase Hosting's), comma-separated: when the client address falls in one, the address before it is used instead |
 | | `KANA_LOG_FORWARDED` | off | `1` adds each API request's `X-Forwarded-For` and host headers to the log, to check the two settings above |
 | `--link` | `KANA_LINK` | `on` | `off` stops accounts here being linked to accounts on another site (see Linking to the public site) |
+
+## Install it and use it offline
+
+- **iPhone and iPad:** in Safari, Share → **Add to Home Screen**. **Mac:** in Safari, File → **Add to Dock**.
+  Chrome and Edge offer Install in the address bar. It then opens full-screen, like an app.
+- After the first visit it **works offline**: the app's files are kept on the device, and reviews, lessons and
+  writing all run without a connection. Stroke data for a JLPT level's kanji is kept once it has been used
+  (it's big, so it isn't downloaded up front): practise writing a level once while online to have it offline.
+  Progress is saved on the device as you go and syncs when the connection is back. Signing in and syncing
+  need a connection; the app shows "Offline" until then.
+- **Updates** arrive by themselves: the app checks when it's opened and when it comes back to the front, and
+  switches to a new version at the next quiet moment (on the home screen, not in the middle of a review).
+- **On iOS, the Home Screen app keeps its own storage, separate from Safari** (and a Mac app added to the
+  Dock is separate from Safari too). Progress from Safari isn't in the Home Screen app, so **sign in there
+  once** (Settings → Sign in) and it syncs with Safari and your other devices.
+- Offline use needs `https://` (or `localhost`): browsers only allow it on a secure address. Over plain
+  `http://` to another computer on the network the app works, but only online.
+
+The server works out what to keep from the files it serves (`server/offline.js`), so new files are kept
+offline without listing them anywhere. Big files that are only sometimes needed (the stroke data) are listed
+in `ON_USE` there instead, and kept once first used. Nothing under `api/` is ever kept.
 
 ## Accounts and syncing
 
@@ -277,6 +298,10 @@ To make a release:
 
 ```
 index.html          app shell (the server stamps the version into it)
+manifest.webmanifest  name and icons for installing the app (Add to Home Screen, Add to Dock)
+sw.js               the service worker: keeps the app on the device for offline use (the server adds the
+                    version and the files to keep in front of it: server/offline.js)
+icon.png, icons/    the app's icon, and the sizes made from it (apple-touch-icon.png for iOS)
 package.json        name and version (no dependencies); `npm start`, `npm version`
 CHANGELOG.md        what changed in each release
 css/style.css       styles (light + dark)
@@ -288,6 +313,7 @@ js/sync.js          accounts + syncing progress with the server
 js/link.js          Settings → Linked account (server/link.js)
 js/merge.js         progress format and merging (shared by the browser and the server)
 js/usage.js         anonymous usage counts sent to the server (Settings can turn it off)
+js/offline.js       registers the service worker, and moves the page on to a new version at a quiet moment
 js/romaji.js        answer checking (accepts shi/si, tsu/tu, っ doubling, ー long vowels…)
 js/decks.js         kanji + word decks: lessons, answer checking, choices, loading stroke data
 data/kana.js        kana tables, lesson order, practice words
@@ -296,6 +322,7 @@ data/kanji.js       JLPT kanji: level, meanings, readings, stroke count (generat
 data/vocab.js       JLPT words: word, reading, meaning (generated)
 data/strokes-n5.js … strokes-n1.js   kanji stroke paths per level, loaded when first needed (generated)
 server/server.js    web server: serves the app + the accounts/sync API
+server/offline.js   makes sw.js: what to keep offline, worked out from the files the server serves
 server/accounts.js  accounts, sign-ins and progress: every rule (expiry, snapshots, merging, limits)
 server/link.js      linked accounts: an account here kept in sync with one on another site (SQLite store only)
 server/store/       where they're kept: sqlite.js (a database file) or firestore.js (Google Cloud);
