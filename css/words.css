@@ -1,0 +1,79 @@
+/* My words (js/mywords.js): the card on the Words tab, the Add sheet and the My words list. */
+
+/* ---------- the card on the Words tab ---------- */
+.action.mywords { grid-column: 1 / -1; cursor: default; min-height: 0; }
+.mw-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.mw-bar { height: 6px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--muted) 22%, transparent); }
+.mw-bar i { display: block; height: 100%; background: var(--t4); border-radius: 99px; transition: width .3s; }
+.action.mywords .a-row { margin-top: 4px; }
+.action.mywords .a-row .btn { flex: 0 1 auto; }
+.action.mywords .a-row .btn.primary { flex: 1 1 12em; }
+
+/* ---------- sheets ---------- */
+.m-sheet.mw-sheet { width: min(700px, 96vw); }
+.mw-search input, .mw-filters input, .mw-filters select, .mw-field textarea, .mw-jlpt select, .mw-g input {
+  font: inherit; color: var(--ink); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); outline: none;
+}
+.mw-search input:focus, .mw-filters input:focus, .mw-field textarea:focus, .mw-g input:focus { border-color: var(--muted); }
+.mw-search { margin: 12px 0 6px; }
+.mw-search input { width: 100%; font-size: 20px; font-family: var(--kana); }
+.mw-more { margin: 4px 0 8px; font-size: 14px; }
+.mw-more summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
+.mw-field { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; font-size: 14px; }
+.mw-field textarea { font-size: 16px; font-family: var(--kana); resize: vertical; width: 100%; }
+.mw-msg { margin: 10px 2px; }
+.mw-msg.bad { color: var(--bad); }
+.ok-text { color: var(--ok); }
+
+.mw-reslist { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.mw-reslist.busy { opacity: .6; }
+.mw-res {
+  display: grid; grid-template-columns: minmax(6em, auto) 1fr auto; align-items: center; gap: 4px 14px;
+  border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 12px;
+}
+.mw-w { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.mw-word { font-size: 22px; overflow-wrap: anywhere; }
+.mw-w .muted { font-size: 14px; }
+.mw-m { font-size: 14px; min-width: 0; }
+.mw-m > span + span::before { content: ' '; }
+.mw-tags { font-size: 12px; margin-top: 3px; }
+.mw-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.mw-acts .btn { padding: 7px 12px; font-size: 14px; }
+.mw-state { color: var(--ok); font-size: 14px; white-space: nowrap; }
+.mw-s {
+  font-size: 15px; margin-top: 4px; padding-left: 8px; border-left: 3px solid var(--line); color: var(--ink); opacity: .85;
+  overflow-wrap: anywhere; text-align: left;
+}
+.fb .mw-s, .meet .mw-s, .detail .mw-s { margin: 8px auto 0; max-width: 32em; }
+.mw-stage { display: inline-block; padding: 0 6px; margin-right: 4px; border-radius: 6px; color: var(--ink); border: 1px solid var(--line); }
+.mw-stage.t1 { background: var(--t1); } .mw-stage.t2 { background: var(--t2); }
+.mw-stage.t3 { background: var(--t3); } .mw-stage.t4 { background: var(--t4); }
+.mw-edit { grid-column: 1 / -1; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
+.mw-edit .srow { cursor: default; }
+.mw-res.editing { border-color: var(--muted); }
+.mw-detail { align-self: stretch; align-items: center; margin-top: 4px; }
+
+.mw-jlpt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+.mw-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 4px; }
+.mw-filters input { flex: 1 1 12em; min-width: 0; }
+.mw-count { font-size: 13px; margin: 6px 2px 0; }
+
+.mw-goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.mw-goals { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+.mw-g {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit;
+}
+.mw-g b { font-size: 20px; }
+.mw-g small { color: var(--muted); font-size: 12px; text-align: center; }
+.mw-g.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.mw-g input { width: 100%; max-width: 5em; padding: 2px 6px; text-align: center; font-size: 18px; font-weight: 700; }
+
+@media (max-width: 560px) {
+  .mw-res { grid-template-columns: 1fr auto; }
+  .mw-m { grid-column: 1 / -1; grid-row: 2; }
+  .mw-acts { grid-column: 2; grid-row: 1; }
+  .mw-goals { grid-template-columns: repeat(3, 1fr); }
+}

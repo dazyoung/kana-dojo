@@ -26,7 +26,7 @@ function accounts(store, opts = {}) {
   // An earlier copy of `previous` to keep when `next` replaces it: one from the start of each day it
   // changes, and one from just before every reset, import or restore (a new generation).
   function snapshotOf(previous, next) {
-    if (!previous || !Object.keys(previous.cards).length) return null;
+    if (!previous || (!Object.keys(previous.cards).length && !Object.keys(previous.words || {}).length)) return null;
     const label = previous.gen !== next.gen
       ? new Date(now()).toISOString().slice(0, 19) + 'Z before reset/import'
       : new Date(now()).toISOString().slice(0, 10);

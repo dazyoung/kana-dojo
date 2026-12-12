@@ -27,6 +27,19 @@ into the next release, commits it and tags it (see README → Versions and relea
   are included), keeps each level's stroke data once used, and never keeps the API. A new version installs in
   the background and the app switches to it on the home screen. On iOS the Home Screen app has its own storage:
   sign in there once.
+- My words (on the Words tab): your own pool of words, JLPT list or not. Look a word up in the dictionary (JMdict)
+  by kanji, kana or romaji, pick the entry, and it joins your queue, with the sentence you met it in (shown on its
+  cards) and, if you like, its kanji. Or queue the next words of a JLPT level. New words come a few at a time up
+  to a daily goal (5, 10, 15, 20 or your own number, with minutes a day), only after the day's reviews, pausing
+  while reviews pile up; "Learn now" starts one at once. The My words list filters by source and stage, and edits
+  or removes words. The pool and the goal sync with your account.
+- Progress format 6 (`FORMAT` in `js/merge.js`): adds `words` (the pool), `inbox` (for quick capture, coming next)
+  and `prefs` (settings that belong to the account, such as the daily goal). Older progress converts as it loads;
+  pages from before this release need a reload to keep syncing, and a linked self-hosted copy pauses until it
+  is updated too.
+- `GET /api/dict?q=` looks words up (server/dictionary.js, from `server/dict/jmdict.txt`, built by
+  `tools/build_dictionary.py`).
+
 - The choice of what Review includes (hiragana, katakana, kanji, words) moved from its own row into a small
   menu on the Review button, with how many are due in each. The saved choice is unchanged.
 - Deploys come from GitHub Actions: every merge to `main` runs the tests, deploys to staging, checks it there,

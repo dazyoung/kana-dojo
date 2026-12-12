@@ -183,6 +183,11 @@
     },
     reset() { prog = M.empty(Date.now()); save(); },
 
+    // For words.js: My words keeps its pool, inbox and prefs in the progress record too (see merge.js).
+    // read() is the live record, not a copy: change it only through edit(), which saves and syncs it.
+    read: () => prog,
+    edit(f) { f(prog); save(); },
+
     // For sync.js.
     progress: () => M.copy(prog),
     replaceProgress(p) { prog = M.clean(p, device); write(PROG_KEY, prog); },

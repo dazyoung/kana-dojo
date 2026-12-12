@@ -26,6 +26,7 @@ const { appVersion } = require('./version');
 const { metrics } = require('./metrics');
 const { createLink } = require('./link');
 const { offline } = require('./offline');
+const { openDictionary } = require('./dictionary');
 
 const arg = (name, env, def) => {
   const i = process.argv.indexOf('--' + name);
@@ -79,6 +80,7 @@ const LINK = arg('link', 'KANA_LINK', 'on') !== 'off';
 const store = openStore({ kind: STORE, file: DB_FILE, project: PROJECT, database: DATABASE });
 const db = accounts(store);
 const usage = metrics(store); // daily usage totals (node server/admin.js metrics)
+const dict = openDictionary(); // JMdict, for looking up words to add to My words
 const STORE_INFO = STORE === 'sqlite' ? `database: ${DB_FILE}` : `store: ${STORE} ${PROJECT || '(project from Cloud Run)'}/${DATABASE}`;
 
 // ---------------------------------------------------------------------------
@@ -303,6 +305,16 @@ const routes = {
     if (Object.keys(add).length) usage.add(add);
     await usage.seen('visitors', `${ip}|${String(req.headers['user-agent'] || '').slice(0, 300)}`);
     return { ok: true };
+  },
+
+  // Dictionary look-up for My words (server/dictionary.js): ?q= in kanji, kana or romaji. No sign-in needed: My words
+  // works without an account too. An empty q just gets the dictionary ready (the app sends one when the Add box opens).
+  'GET /api/dict': async (req) => {
+    if (tooMany('dict:' + clientIp(req), 120, 60e3)) throw new HttpError(429, 'Too many look-ups. Try again in a minute.');
+    if (!dict.exists()) throw new HttpError(503, 'This server has no dictionary (server/dict/jmdict.txt)');
+    const q = new URL(req.url, 'http://x').searchParams.get('q') || '';
+    if (q.length > 40) throw new HttpError(400, 'That’s too long to look up');
+    return dict.lookup(q, { limit: 20 });
   },
 
   'POST /api/signup': async (req) => {
