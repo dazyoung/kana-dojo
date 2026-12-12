@@ -12,11 +12,18 @@ into the next release, commits it and tags it (see README → Versions and relea
 
 ## Unreleased
 
-- Reviews are scheduled with FSRS, the Free Spaced Repetition Scheduler Anki uses, instead of the fixed 12-level
-  ladder, for kana, kanji and words. It adapts to how hard each card is. Correct counts as Good, wrong as Again.
-  New setting: Desired retention (default 90%). Stages on the charts and stats now come from card stability.
-  Existing cards convert when progress loads (stability from the level's wait, due date kept); the progress
-  format is now 5.
+- **MAJOR.** Reviews are scheduled with FSRS, the Free Spaced Repetition Scheduler Anki uses,
+  instead of the fixed 12-level ladder, for kana, kanji and words. It adapts to how hard each card is. Correct
+  counts as Good, wrong as Again. New setting: Desired retention (default 90%). Stages on the charts and stats now
+  come from card stability. Existing cards convert when progress loads (stability from the level's wait, due date
+  kept); the progress format is now 5.
+- FSRS-6 with its default parameters, following py-fsrs step for step and checked against its reference values
+  (it was FSRS-5). New cards get their first-day reviews again (15 min, 1 h and 4 h after the lesson) before FSRS's
+  waits in days, and a missed card one an hour later. Waits of 3 days or more spread by FSRS's own fuzz. Old
+  level cards convert card by card wherever they turn up. Mastered starts at a month's stability, as it did
+  before FSRS, and a card's details show its stability and difficulty. Cards store stability and difficulty to 4
+  significant digits, which keeps a learner with every JLPT card under the 4 MB an account may store. Cards gain
+  an optional `step` without a new progress format, so copies on either side of this change still sync.
 - Typed answers and romaji for loanwords with small vowels and ヴ now read properly: フォ is "fo", ティ "ti",
   ウィ "wi", シェ "she", ヴァ "va" (スマートフォン is "sumaatofon", not "sumaatofuon").
 - Linked accounts: a self-hosted copy can keep an account in sync, both ways, with an account on the public site

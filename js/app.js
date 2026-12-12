@@ -878,7 +878,10 @@
   function statLine(label, u, skill) {
     const c = S.card(u, skill);
     if (!c) return `<div><span>${label}</span><span class="muted">not learned yet</span></div>`;
-    return `<div><span>${label}</span><span>${S.STAGES[S.stageOf(c)].name} · ${c.ok}✓ ${c.bad}✗ · review ${c.due <= Date.now() ? 'due now' : 'in ' + fmtWait(c.due - Date.now())}</span></div>`;
+    // FSRS memory, as Anki shows it: stability (how long until recall falls to 90%) and difficulty (0–100%).
+    const mem = c.state === 1 ? `first day, step ${Math.min((c.step || 0) + 1, S.LEARN_STEPS.length)} of ${S.LEARN_STEPS.length}`
+      : `${c.state === 3 ? 'relearning · ' : ''}stability ${fmtWait(c.stab * 864e5)} · difficulty ${Math.round(((c.diff - 1) / 9) * 100)}%`;
+    return `<div><span>${label}</span><span>${S.STAGES[S.stageOf(c)].name} · ${mem} · ${c.ok}✓ ${c.bad}✗ · review ${c.due <= Date.now() ? 'due now' : 'in ' + fmtWait(c.due - Date.now())}</span></div>`;
   }
 
   async function openDeckDetail(u) {
@@ -1229,7 +1232,8 @@
       <h3>By stage</h3>
       <div class="stage-rows">${stageRows}</div>
       <div class="legend">${[1, 2, 3, 4].map((t) => `<span><i class="t${t}"></i>${S.STAGES[t].name}</span>`).join('')}<span><i class="rest"></i>New</span></div>
-      <p class="muted small-note">Seen: first day (reviews after 15 min, 1 h, 4 h, 8 h) · Learning: days · Familiar: weeks · Mastered: months.
+      <p class="muted small-note">Seen: first day (reviews after 15 min, 1 h and 4 h). After that, by stability, how long a card
+        stays 90% likely to be recalled: Learning: days · Familiar: weeks · Mastered: a month or more.
         Each counts at the stage of its weakest card (e.g. reading, meaning, writing).</p>
 
       <h3>Answers per day <span class="muted">· last 30 days · ${pct(totalOk, total)} correct overall</span></h3>
@@ -1630,6 +1634,8 @@
           the JLPT has not published lists since 2010.</li>
         <li><b>JLPT ↔ CEFR</b>: approximate, based on the official
           <a href="https://www.jlpt.jp/e/about/cefr_reference.html" target="_blank" rel="noopener">CEFR reference levels</a> (jlpt.jp).</li>
+        <li><b>Review scheduling</b>: FSRS-6 and its default parameters, by <a href="https://github.com/open-spaced-repetition" target="_blank" rel="noopener">Open Spaced Repetition</a>,
+          following <a href="https://github.com/open-spaced-repetition/py-fsrs" target="_blank" rel="noopener">py-fsrs</a> (MIT).</li>
       </ul>
       ${DONATE_URL ? `<p>Kana Dojo is free and has no ads. If it helps you, you can ${donateHTML('buy me a coffee ☕')}.</p>` : ''}
       <div class="btns left"><button class="btn link" data-act="privacy">Privacy</button>${versionHTML()}</div>`);

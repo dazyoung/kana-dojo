@@ -1,4 +1,4 @@
-// Progress storage + spaced-repetition scheduling (Leitner-style levels).
+// Progress storage + spaced-repetition scheduling (FSRS, js/fsrs.js).
 //
 // Stored in this browser (localStorage):
 //   kana-dojo-progress  cards + answer log, in the format described in merge.js (this is what syncs)
@@ -10,14 +10,17 @@
   const M = window.KanaMerge;
   const OLD_KEY = 'kana-dojo-v1', PROG_KEY = 'kana-dojo-progress', SET_KEY = 'kana-dojo-settings', DEV_KEY = 'kana-dojo-device';
   const M_ = 60e3, H = 3600e3, D = 24 * H;
-  // Scheduling is FSRS (fsrs.js): each card has a stability (days) and difficulty, and the next review is
-  // set so recall is likely to still be at the `retention` setting. The charts and stats group cards into stages.
+  // Scheduling is FSRS-6 (fsrs.js): each card has a stability (days) and difficulty, and the next review is
+  // set so recall is likely to still be at the `retention` setting. Answers count as Good (correct) or Again.
+  // New cards first get short reviews on the day they're learned: 15 min after the lesson (which counts as
+  // their first Good answer), then 1 h and 4 h later. A missed card comes back an hour later. Then FSRS's waits.
   const F = window.FSRS;
+  const LEARN_STEPS = [15 * M_, 1 * H, 4 * H];
+  const RELEARN_STEPS = [1 * H];
+  // The charts and stats group cards into stages, as the review ladder used before FSRS did: the first day's
+  // steps (or a stability under a day) = Seen, then by stability: days, weeks, months.
   const STAGES = [{ name: 'New' }, { name: 'Seen' }, { name: 'Learning' }, { name: 'Familiar' }, { name: 'Mastered' }];
-  // Stage of a card: first day (or not learned) = New/Seen, then by stability: under a week, under three weeks, longer.
-  const stageOf = (c) => (!c || !c.state ? 0 : c.state === 1 || c.stab < 1 ? 1 : c.stab < 7 ? 2 : c.stab < 21 ? 3 : 4);
-  const LEARN_WAIT = 15 * M_; // a newly learned card is first reviewed after this
-  const MISS_WAIT = 1 * H; // after a miss, the card comes back within the hour
+  const stageOf = (c) => (!c || !c.state ? 0 : c.state === 1 || c.stab < 1 ? 1 : c.stab < 7 ? 2 : c.stab < 30 ? 3 : 4);
   const DEFAULTS = {
     script: 'hiragana', sound: true, writeReviews: true, leniency: 'normal', varyFont: false, chartRomaji: true,
     drillLength: '5', // times each character is written in a drill: '3', '5' or '7'
@@ -61,12 +64,13 @@
   };
   const dayTotal = (day) => Object.values(prog.log[day] || {}).reduce((n, e) => n + e.n, 0);
   const key = (unit, skill) => unit + '|' + skill;
-  const fuzz = () => 0.9 + Math.random() * 0.2;
-  // Days until the next review of a card after a correct answer; waits over 2 days vary by ±10% so cards spread out.
-  const wait = (c) => { const d = F.interval(c.stab, Number(settings.retention) || 0.9); return (d > 2 ? d * fuzz() : d) * D; };
+  const scheduler = () => F.scheduler({
+    retention: Math.min(0.97, Math.max(0.7, Number(settings.retention) || 0.9)),
+    learningSteps: LEARN_STEPS, relearningSteps: RELEARN_STEPS,
+  });
 
   const SRS = {
-    STAGES, stageOf,
+    STAGES, stageOf, LEARN_STEPS, RELEARN_STEPS,
     device,
     onChange: null, // set by sync.js: called after every progress change
     get settings() { return settings; },
@@ -81,19 +85,22 @@
       let changed = false;
       for (const s of skills) {
         const k = key(unit, s);
-        if (!prog.cards[k]) { prog.cards[k] = { ...F.first(F.GOOD), state: 1, due: now + LEARN_WAIT, ok: 0, bad: 0, last: now, t: now, at: now }; changed = true; }
+        if (!prog.cards[k]) {
+          const first = scheduler().review({ state: F.LEARNING }, F.GOOD, now); // the lesson: its stability and difficulty
+          prog.cards[k] = M.cleanCard({ ...first, state: F.LEARNING, step: 0, due: now + LEARN_STEPS[0], ok: 0, bad: 0, t: now, at: now });
+          changed = true;
+        }
       }
       if (changed) save();
     },
 
-    // Record a scheduled review answer.
+    // Record a scheduled review answer: correct counts as Good, wrong as Again.
     grade(unit, skill, correct) {
       const c = prog.cards[key(unit, skill)];
       if (!c) return;
       const now = Date.now();
-      Object.assign(c, F.review(c, correct ? F.GOOD : F.AGAIN, (now - (c.last || now)) / D));
-      if (correct) { c.due = now + wait(c); c.ok++; } else { c.due = now + MISS_WAIT; c.bad++; }
-      c.last = c.t = now;
+      const next = scheduler().review(c, correct ? F.GOOD : F.AGAIN, now);
+      Object.assign(c, M.cleanCard({ ...c, ...next, ok: c.ok + (correct ? 1 : 0), bad: c.bad + (correct ? 0 : 1), t: now }));
       this.logAnswer(correct);
       save();
     },
@@ -103,7 +110,7 @@
       const c = prog.cards[key(unit, skill)];
       if (c) {
         correct ? c.ok++ : c.bad++;
-        if (!correct) c.due = Math.min(c.due, Date.now() + LEARN_WAIT);
+        if (!correct) c.due = Math.min(c.due, Date.now() + LEARN_STEPS[0]);
         c.t = Date.now();
       }
       this.logAnswer(correct);

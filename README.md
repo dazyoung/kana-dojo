@@ -165,22 +165,27 @@ your username there and your password there.
    - then do a short quiz on the whole set.
 2. **Do your reviews** whenever the Review button shows cards due. Reviews are scheduled with
    [FSRS](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler), the Free Spaced Repetition
-   Scheduler Anki uses (`js/fsrs.js`, with its default parameters). It keeps track of how stable each card is
-   in your memory and how hard it is, so easy cards wait longer and hard ones come back sooner. A correct answer
-   counts as Good and a miss as Again; a miss brings the card back within the hour. New cards are first reviewed
-   after 15 minutes. Waits over 2 days vary by ±10% so cards spread out. *Settings → Desired retention* (80–95%,
-   default 90%) sets how likely you want to be to remember a card when it's due: higher means more reviews.
+   Scheduler Anki uses (`js/fsrs.js`: FSRS-6 with its default parameters). It keeps track of how stable each card
+   is in your memory (its **stability**: how many days until you're 90% likely to still recall it) and how hard it
+   is, so easy cards wait longer and hard ones come back sooner. A correct answer counts as Good and a miss as Again.
+   - New cards get short reviews on the day you learn them: 15 minutes after the lesson, then 1 h and 4 h later.
+     After that FSRS sets the wait: about 2 days at first.
+   - A miss brings the card back an hour later, then FSRS waits a few days and builds up again.
+   - Waits of 3 days or more vary by a day or so, so cards learned together spread out.
+   - *Settings → Desired retention* (80–95%, default 90%) sets how likely you want to be to remember a card when
+     it's due: higher means more reviews.
+
    The charts and stats group cards into stages:
 
    | Stage | Card |
    | --- | --- |
-   | Seen | first day of reviews |
+   | Seen | its first day of reviews (or stability under a day) |
    | Learning | stability under a week |
-   | Familiar | stability of 1–3 weeks |
-   | Mastered | stability of 3 weeks or more |
+   | Familiar | stability of 1–4 weeks |
+   | Mastered | stability of a month or more |
 
-   Progress from before FSRS converts when it's loaded: each card's stability comes from the wait of its old
-   level and its due date is kept.
+   The steps are `LEARN_STEPS` and `RELEARN_STEPS` in `js/srs.js`. Progress from before FSRS converts when it's
+   loaded: each card's stability comes from the wait of its old level, and its due date is kept.
 3. **Add the next lesson when reviews are done.** A good pace is one lesson a day. That covers the 46
    basic hiragana in about 10 days, and all hiragana (with ゛/゜ and the きゃ-type combos) in about 2 weeks.
    Then switch the tab to カタカナ and do the same, then on to 漢字 (kanji) and 単語 (words).
@@ -331,7 +336,7 @@ css/style.css       styles (light + dark)
 js/app.js           screens: home, lessons, reviews, words, settings
 js/writer.js        handwriting pad: pointer/pen input, stroke animation, stroke matching
 js/srs.js           progress storage (in the browser) + spaced-repetition scheduling
-js/fsrs.js          the FSRS algorithm (tested in server/test/fsrs.test.js)
+js/fsrs.js          the FSRS-6 algorithm (checked against py-fsrs in server/test/fsrs.test.js)
 js/sync.js          accounts + syncing progress with the server
 js/link.js          Settings → Linked account (server/link.js)
 js/merge.js         progress format and merging (shared by the browser and the server)
@@ -418,5 +423,8 @@ The app's data files keep their own licences:
   Unofficial: the JLPT has published no lists since 2010.
 - **JLPT ↔ CEFR**: approximate, from the official
   [CEFR reference levels](https://www.jlpt.jp/e/about/cefr_reference.html).
+- **Review scheduling**: FSRS-6 and its default parameters, by
+  [Open Spaced Repetition](https://github.com/open-spaced-repetition). `js/fsrs.js` follows
+  [py-fsrs](https://github.com/open-spaced-repetition/py-fsrs) (MIT, © 2022 Open Spaced Repetition).
 
 The app shows these under Settings → About & data sources, with a credit line on the kanji and word screens.
