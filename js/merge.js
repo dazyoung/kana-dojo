@@ -1,14 +1,22 @@
 // Progress format + merging. Shared by the browser (window.KanaMerge) and the server (require).
 //
-// Progress (format 6):
-//   { v: 6, gen, cards: { "あ|read": { state, step, stab, diff, due, ok, bad, last, t, at } }, log: { "2026-11-24": { <device>: { n, ok } } },
+// Progress (format 7), as the app and server work with it (clean() returns this):
+//   { v: 7, gen, cards: { "あ|read": { state, step, stab, diff, due, ok, bad, last, t, at } }, log: { "2026-11-24": { <device>: { n, ok } } },
 //     words: { "w:紙:かみ": { src, at, t, tag?, m?, s?, k? } }, inbox: { <id>: { x, s?, via?, at, t } }, prefs: { dailyGoal: { v, t } } }
+// Stored and sent packed (pack()), with the cards grouped by unit, each one a short array:
+//   { v: 7, gen, c: { "あ": { r: [...], w: [...] } }, log, words, inbox, prefs }
+//   skills: r read, w write, m meaning, y reading (any other skill by its name)
+//   card: [state + 4·step, stab, diff, t − 2020, (due − last) in minutes, (at − 2020) in minutes or 0, ok, bad, t − last]
+//   (times in ms from 2020-01-01 UTC unless it says minutes; zeros at the end are left off)
+// That keeps a learner with every JLPT card at about 1.4 MB, down from 3.9 MB, well inside the server's 4 MiB
+// and the browser's storage (Safari allows an origin about 5 MB).
 //
 // - cards: one per character+skill. `state`, `step`, `stab` (days) and `diff` are the FSRS memory state
-//   (see fsrs.js; `step` was added later, and is 0 when missing), stored to 4 significant digits. `last`
-//   is when it was last reviewed, `at` when it was learned (0 if learned before that was recorded). Units
-//   are kana, kanji, or words as "w:word:reading"; `t` is when the card last changed; when two devices
-//   both changed a card, the newer change wins.
+//   (see fsrs.js; `step` is 0 when missing). `last` is when it was last reviewed, `at` when it was learned
+//   (0 if learned before that was recorded). Units are kana, kanji, or words as "w:word:reading"; `t` is
+//   when the card last changed; when two devices both changed a card, the newer change wins. Cleaning rounds
+//   a card to what packing keeps: stability to 3 significant digits, difficulty to 2 decimals, `due` to the
+//   minute after `last`, `at` to the minute, `t` and `last` to the millisecond.
 // - log: answers per day, counted separately per device so totals from several devices add up
 //   correctly no matter how often they sync (each device's count only ever grows).
 // - gen: bumped (set to the current time) by "Reset" and "Import". Progress from an older
@@ -31,7 +39,8 @@
 // moves to the format 3 level with the nearest wait. Formats 1–4 scheduled with a fixed 12-level ladder:
 // those cards get the stability of their level's wait and keep their due date. Ladder cards are spotted
 // card by card (no `state`), every time, so one sent by a page still running an older version converts
-// too, wherever it turns up. Formats 1–5 had no words, inbox or prefs: they start empty.
+// too, wherever it turns up. Formats 1–5 had no words, inbox or prefs: they start empty. Formats 5–6 kept
+// cards unpacked, at full precision; clean() reads cards in either form, from `cards` and `c`.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -44,7 +53,7 @@
   // Longest text kept in a word or inbox item, in characters. Short, so a big pool stays small: progress has to fit
   // the server's limit and the browser's storage (2,000 words with a meaning and a sentence take about 0.4 MB).
   const TEXT = { tag: 40, m: 200, s: 200, x: 100, via: 24 };
-  const FORMAT = 6; // 6: words, inbox and prefs (My words). 5: FSRS scheduling (state, stab, diff) instead of levels. 4: kanji and word cards
+  const FORMAT = 7; // 7: cards packed (pack()). 6: words, inbox and prefs (My words). 5: FSRS scheduling (state, stab, diff) instead of levels. 4: kanji and word cards
   const WORD_KEY = /^(?=[^|\s]{1,60}$)w:[^:]+:[^:]+$/; // a word's unit id, short enough for its cards (CARD_KEY)
   const INBOX_KEY = /^[a-z0-9]{6,32}$/;
   const PREF_KEY = /^[a-z][a-zA-Z0-9]{0,31}$/;
@@ -55,10 +64,14 @@
   // The wait after reaching each level of formats 3–4 (level 0 = not learned yet), in days.
   const LEVEL_DAYS = [0, 15 / 1440, 1 / 24, 4 / 24, 8 / 24, 1, 2, 4, 7, 14, 30, 60, 120];
   const DEFAULT_DIFF = 5;
+  const EPOCH = Date.UTC(2020, 0, 1), MIN = 60e3; // packed times count from here
+  const SKILL_CODE = { read: 'r', write: 'w', meaning: 'm', reading: 'y' };
+  const SKILL_NAME = Object.fromEntries(Object.entries(SKILL_CODE).map(([k, v]) => [v, k]));
 
   const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   const num = (x, d = 0) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
-  const sig4 = (x) => Number(x.toPrecision(4)); // keeps stored cards small
+  const sig3 = (x) => Number(x.toPrecision(3));
+  const dec2 = (x) => Math.round(x * 100) / 100;
   const int = (x, lo, hi) => Math.min(hi, Math.max(lo, Math.round(num(x))));
 
   const text = (x, max) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
@@ -67,7 +80,7 @@
   // A card from a version that used levels (formats 1–4) has no `state`; `oldLevels`: formats 1–2.
   function cleanCard(c, oldLevels) {
     if (!isObj(c)) return null;
-    const last = num(c.last);
+    const last = Math.round(num(c.last)), t = Math.round(num(c.t, last)), at = num(c.at);
     let state, step = 0, stab, diff;
     if (typeof c.state !== 'number') {
       let level = int(c.level, 0, 99);
@@ -84,9 +97,26 @@
       diff = Math.min(10, Math.max(1, num(c.diff, DEFAULT_DIFF)));
     }
     return {
-      state, step, stab: sig4(stab), diff: sig4(diff), due: num(c.due), ok: int(c.ok, 0, 1e9), bad: int(c.bad, 0, 1e9),
-      last, t: num(c.t, last), at: num(c.at),
+      state, step, stab: sig3(stab), diff: dec2(diff), due: last + Math.round((num(c.due) - last) / MIN) * MIN,
+      ok: int(c.ok, 0, 1e9), bad: int(c.bad, 0, 1e9), last, t, at: at > 0 ? Math.max(0, EPOCH + Math.round((at - EPOCH) / MIN) * MIN) : 0,
     };
+  }
+
+  // A cleaned card as packed (see the top), and back. Unpacking cleans it too.
+  function packCard(c) {
+    const a = [c.state + 4 * c.step, c.stab, c.diff, c.t - EPOCH, Math.round((c.due - c.last) / MIN),
+      c.at ? Math.round((c.at - EPOCH) / MIN) : 0, c.ok, c.bad, c.t - c.last];
+    while (a.length && a[a.length - 1] === 0) a.pop();
+    return a;
+  }
+  function unpackCard(a) {
+    if (!Array.isArray(a)) return null;
+    const n = (i) => num(a[i]);
+    const sp = int(a[0], 0, 399), t = EPOCH + n(3), last = t - n(8);
+    return cleanCard({
+      state: sp % 4, step: Math.floor(sp / 4), stab: num(a[1], 0.01), diff: num(a[2], DEFAULT_DIFF), t, last,
+      due: last + n(4) * MIN, at: n(5) ? EPOCH + n(5) * MIN : 0, ok: n(6), bad: n(7),
+    }, false);
   }
 
   // A removed word or inbox item keeps only when it was added and removed.
@@ -141,13 +171,18 @@
     const out = empty(isObj(p) ? num(p.gen) : 0);
     if (!isObj(p)) return out;
     const oldLevels = num(p.v, 1) < 3;
-    if (isObj(p.cards)) {
-      let n = 0;
-      for (const k of Object.keys(p.cards)) {
-        if (n >= LIMITS.cards) break;
-        if (!CARD_KEY.test(k)) continue;
-        const c = cleanCard(p.cards[k], oldLevels);
-        if (c) { out.cards[k] = c; n++; }
+    let n = 0;
+    const add = (k, c) => {
+      if (!c || !CARD_KEY.test(k)) return;
+      if (out.cards[k]) out.cards[k] = pickCard(out.cards[k], c);
+      else if (n < LIMITS.cards) { out.cards[k] = c; n++; }
+    };
+    if (isObj(p.cards)) for (const k of Object.keys(p.cards)) add(k, cleanCard(p.cards[k], oldLevels));
+    if (isObj(p.c)) {
+      for (const unit of Object.keys(p.c)) {
+        const g = p.c[unit];
+        if (!isObj(g)) continue;
+        for (const code of Object.keys(g)) add(`${unit}|${SKILL_NAME[code] || code}`, unpackCard(g[code]));
       }
     }
     if (isObj(p.log)) {
@@ -249,11 +284,23 @@
   }
 
   const copy = (p) => JSON.parse(JSON.stringify(p));
+
+  // A cleaned progress object as stored and sent (see the top). clean() reads it back.
+  function pack(p) {
+    const units = new Map(); // not an object: a unit could be called "__proto__"
+    for (const [k, c] of Object.entries(p.cards)) {
+      const i = k.lastIndexOf('|'), unit = k.slice(0, i), skill = k.slice(i + 1);
+      if (!units.has(unit)) units.set(unit, []);
+      units.get(unit).push([SKILL_CODE[skill] || skill, packCard(c)]);
+    }
+    const c = Object.fromEntries([...units].map(([u, cs]) => [u, Object.fromEntries(cs)]));
+    return { v: FORMAT, gen: p.gen, c, log: p.log, words: p.words, inbox: p.inbox, prefs: p.prefs };
+  }
   const stats = (p) => ({
     cards: Object.keys(p.cards).length,
     words: Object.values(p.words || {}).filter((w) => !w.del).length,
     answers: Object.values(p.log).reduce((s, devs) => s + Object.values(devs).reduce((t, e) => t + e.n, 0), 0),
   });
 
-  return { empty, clean, cleanCard: (c) => cleanCard(c, false), merge, same, copy, stats, DEVICE, FORMAT, WORD_KEY, INBOX_KEY, SOURCES, PREFS, TEXT };
+  return { empty, clean, pack, cleanCard: (c) => cleanCard(c, false), merge, same, copy, stats, DEVICE, FORMAT, WORD_KEY, INBOX_KEY, SOURCES, PREFS, TEXT };
 });

@@ -84,7 +84,9 @@ account. Sign in with the same account on each device (computer, tablet, phone) 
 
 Accounts and progress are stored in the database (SQLite). The server also keeps up to 40 earlier
 copies of each person's progress: one from the start of each day it changed, plus one from just before
-every reset or import.
+every reset or import. Progress is stored packed, in the browser and on the server (format 7, see
+`js/merge.js`): a learner with every JLPT card learned takes about 1.4 MB, well inside the 4 MB an account
+may store and the browser's own limit (Safari allows a site about 5 MB).
 
 ```bash
 node server/admin.js users                       # list accounts

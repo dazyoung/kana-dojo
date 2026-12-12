@@ -271,7 +271,7 @@ describe('linked accounts: when it syncs', () => {
   });
   const route = (l, name, body) => l.routes[name]({ userId, body });
   const waitFor = async (f) => { for (let i = 0; i < 100 && !(await f()); i++) await sleep(20); return f(); };
-  const localCards = async () => Object.keys(((await store.getProgress(userId)) || { progress: { cards: {} } }).progress.cards).sort();
+  const localCards = async () => Object.keys(((await a.getProgress(userId)) || { cards: {} }).cards).sort();
 
   before(async () => {
     pub = await startServer();

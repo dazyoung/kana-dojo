@@ -9,7 +9,7 @@ const DAY = 24 * 3600e3;
 const SESSION_IDLE = 180 * DAY;    // sign-ins unused this long expire
 const SESSION_TOUCH = 3600e3;      // note a sign-in's use at most this often
 const SNAPSHOTS = 40;              // earlier copies of progress kept per user
-const MAX_PROGRESS = 4 * 1024 * 1024; // bytes of progress per account (a learner who knows everything has ~3 MB)
+const MAX_PROGRESS = 4 * 1024 * 1024; // bytes of packed progress per account (every JLPT card learned: ~1.4 MB)
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
@@ -30,7 +30,7 @@ function accounts(store, opts = {}) {
     const label = previous.gen !== next.gen
       ? new Date(now()).toISOString().slice(0, 19) + 'Z before reset/import'
       : new Date(now()).toISOString().slice(0, 10);
-    return { label, progress: previous };
+    return { label, progress: M.pack(previous) };
   }
 
   return {
@@ -41,7 +41,7 @@ function accounts(store, opts = {}) {
     // ---------- users ----------
     userByName: (name) => store.userByName(String(name)),
     userById: (id) => store.userById(id),
-    listUsers: () => store.listUsers(),
+    listUsers: async () => (await store.listUsers()).map((u) => ({ ...u, progress: u.progress ? M.clean(u.progress) : null })),
     async createUser(username, password) {
       const id = await store.addUser(username, await hashPassword(password), now());
       return { id, username };
@@ -85,8 +85,9 @@ function accounts(store, opts = {}) {
         const stored = M.clean(cur && cur.progress);
         const merged = M.merge(stored, fromDevice);
         if (cur && M.same(merged, stored)) return { result: merged };
-        if (Buffer.byteLength(JSON.stringify(merged)) > MAX_PROGRESS) throw error('TOO_BIG', 'Too much progress to store');
-        return { result: merged, progress: merged, updated: now(), snapshot: snapshotOf(cur && stored, merged), keep: SNAPSHOTS };
+        const packed = M.pack(merged); // stored packed (merge.js)
+        if (Buffer.byteLength(JSON.stringify(packed)) > MAX_PROGRESS) throw error('TOO_BIG', 'Too much progress to store');
+        return { result: merged, progress: packed, updated: now(), snapshot: snapshotOf(cur && stored, merged), keep: SNAPSHOTS };
       });
     },
     // Replace a user's progress outright with a new generation (admin restore), keeping what it replaces.
@@ -94,11 +95,15 @@ function accounts(store, opts = {}) {
       const next = { ...M.clean(progress), gen: now() }; // newer generation: devices take it instead of merging
       return store.saveProgress(userId, (cur) => {
         const stored = cur ? M.clean(cur.progress) : null;
-        return { result: next, progress: next, updated: now(), snapshot: snapshotOf(stored, next), keep: SNAPSHOTS };
+        return { result: next, progress: M.pack(next), updated: now(), snapshot: snapshotOf(stored, next), keep: SNAPSHOTS };
       });
     },
-    listSnapshots: (userId) => store.listSnapshots(userId),
-    getSnapshot: (userId, label) => store.getSnapshot(userId, label),
+    // Snapshots are stored packed, like progress: these clean them for use.
+    listSnapshots: async (userId) => (await store.listSnapshots(userId)).map((s) => ({ ...s, progress: M.clean(s.progress) })),
+    async getSnapshot(userId, label) {
+      const p = await store.getSnapshot(userId, label);
+      return p ? M.clean(p) : null;
+    },
   };
 }
 

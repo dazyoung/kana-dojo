@@ -52,12 +52,12 @@
   let prog = M.clean(storedProg, device);
   if (old && old.cards) {
     const merged = M.merge(prog, M.clean(old, device));
-    if (!storedProg || !M.same(merged, prog)) { prog = merged; write(PROG_KEY, prog); }
+    if (!storedProg || !M.same(merged, prog)) { prog = merged; write(PROG_KEY, M.pack(prog)); }
   }
   let settings = { ...DEFAULTS, ...pickSettings(read(SET_KEY) || (old && old.settings)) };
   if (!localStorage.getItem(SET_KEY)) write(SET_KEY, settings);
 
-  const save = () => { write(PROG_KEY, prog); if (SRS.onChange) SRS.onChange(); };
+  const save = () => { write(PROG_KEY, M.pack(prog)); if (SRS.onChange) SRS.onChange(); }; // stored packed (merge.js)
   const today = (t = Date.now()) => {
     const d = new Date(t);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -109,9 +109,9 @@
     practice(unit, skill, correct) {
       const c = prog.cards[key(unit, skill)];
       if (c) {
-        correct ? c.ok++ : c.bad++;
-        if (!correct) c.due = Math.min(c.due, Date.now() + LEARN_STEPS[0]);
-        c.t = Date.now();
+        const now = Date.now();
+        Object.assign(c, M.cleanCard({ ...c, ok: c.ok + (correct ? 1 : 0), bad: c.bad + (correct ? 0 : 1),
+          due: correct ? c.due : Math.min(c.due, now + LEARN_STEPS[0]), t: now }));
       }
       this.logAnswer(correct);
       save();
@@ -183,7 +183,7 @@
     // Importing replaces progress (on every synced device too: it starts a new generation).
     importJSON(text) {
       const raw = JSON.parse(text);
-      if (!raw || !raw.cards) throw new Error('Not a Kana Dojo progress file');
+      if (!raw || !(raw.cards || raw.c)) throw new Error('Not a Kana Dojo progress file');
       prog = { ...M.clean(raw, device), gen: Date.now() };
       if (raw.settings) { settings = { ...settings, ...pickSettings(raw.settings) }; write(SET_KEY, settings); }
       save();
@@ -197,7 +197,7 @@
 
     // For sync.js.
     progress: () => M.copy(prog),
-    replaceProgress(p) { prog = M.clean(p, device); write(PROG_KEY, prog); },
+    replaceProgress(p) { prog = M.clean(p, device); write(PROG_KEY, M.pack(prog)); },
   };
 
   window.SRS = SRS;

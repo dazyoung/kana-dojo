@@ -48,7 +48,7 @@
   // Send progress, get back the merged progress. Only accepted from a server that speaks the same
   // progress format (a server mid-update could still be running the previous version).
   async function exchange(progress) {
-    const r = await api('sync', { client: M.FORMAT, progress });
+    const r = await api('sync', { client: M.FORMAT, progress: M.pack(progress) });
     if (r.format !== M.FORMAT) throw new Error('The server is being updated. Try again in a minute.');
     return M.clean(r.progress, S.device);
   }
