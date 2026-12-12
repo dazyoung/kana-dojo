@@ -41,6 +41,7 @@ Server options (each can also be set with the environment variable shown):
 | `--public-url` | `KANA_PUBLIC_URL` | none | the site's one public address (e.g. `https://kanadojo.web.app`): pages opened at the service's own `*.run.app` address are redirected there |
 | `--proxy-nets` | `KANA_PROXY_NETS` | none | networks of proxies in front of the `--trust-proxy` ones (e.g. Firebase Hosting's), comma-separated: when the client address falls in one, the address before it is used instead |
 | | `KANA_LOG_FORWARDED` | off | `1` adds each API request's `X-Forwarded-For` and host headers to the log, to check the two settings above |
+| `--link` | `KANA_LINK` | `on` | `off` stops accounts here being linked to accounts on another site (see Linking to the public site) |
 
 ## Accounts and syncing
 
@@ -106,6 +107,32 @@ involved and no cookies are used:
   served (never the database or the server code).
 - Not included: email (so no password-reset emails; `node server/admin.js reset-password` instead).
   Schedule database backups yourself.
+
+### Linking to the public site
+
+If you run your own copy and also use the public site (https://kanadojo.web.app), you can keep an account
+here in sync with your account there, both ways, and use either. On your own copy, sign in, then Settings →
+**Linked account** → **Link an account…**, and enter the site's address (the public site is filled in),
+your username there and your password there.
+
+- Your server signs in to the other site once and keeps only that sign-in (a session token, in the
+  database), never the password. Unlink at any time; that ends the sign-in on the other site too.
+- Your server then syncs with the other site as if it were one more of your devices, using the same sync as
+  browsers do: the newer change to a card wins, and daily answer counts add up. It syncs about 15 seconds
+  after progress changes here, every 5 minutes while the account is in use (here or there), every 30
+  minutes otherwise, and at start-up. Browsers here pick up what came from the other site on their next sync.
+- Linking combines both accounts' progress, even if one of them was reset or imported. After that,
+  **Reset** and **Import** on either site apply to both.
+- If the two sites run versions of Kana Dojo with different progress formats, syncing pauses and Settings
+  says which one needs updating. Nothing is sent meanwhile, so nothing is lost; syncing starts again by
+  itself once both match (update your copy with `git pull` and a restart).
+- If the sign-in there stops working (you changed the password there, or your server was off for 180
+  days and it expired), Settings says so: **Sign in again** carries on where it left off.
+- It's on for the SQLite store (not on a server using Firestore, such as the public site itself).
+  `--link off` turns it off, e.g. on a server where you don't know everyone with an account: linking makes
+  your server connect to the address someone enters.
+- The address must start with `https://` (plain `http://` only to `localhost`), so the password isn't
+  sent unencrypted. If the other site lives under a path (`--base`), include it.
 
 ## How to use it (the method)
 
@@ -258,6 +285,7 @@ js/writer.js        handwriting pad: pointer/pen input, stroke animation, stroke
 js/srs.js           progress storage (in the browser) + spaced-repetition scheduling
 js/fsrs.js          the FSRS algorithm (tested in server/test/fsrs.test.js)
 js/sync.js          accounts + syncing progress with the server
+js/link.js          Settings → Linked account (server/link.js)
 js/merge.js         progress format and merging (shared by the browser and the server)
 js/usage.js         anonymous usage counts sent to the server (Settings can turn it off)
 js/romaji.js        answer checking (accepts shi/si, tsu/tu, っ doubling, ー long vowels…)
@@ -269,6 +297,7 @@ data/vocab.js       JLPT words: word, reading, meaning (generated)
 data/strokes-n5.js … strokes-n1.js   kanji stroke paths per level, loaded when first needed (generated)
 server/server.js    web server: serves the app + the accounts/sync API
 server/accounts.js  accounts, sign-ins and progress: every rule (expiry, snapshots, merging, limits)
+server/link.js      linked accounts: an account here kept in sync with one on another site (SQLite store only)
 server/store/       where they're kept: sqlite.js (a database file) or firestore.js (Google Cloud);
                     both have the same methods and pass the same tests (server/test/store.test.js)
 server/passwords.js password hashing (scrypt)

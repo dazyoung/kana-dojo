@@ -1508,6 +1508,7 @@
     modal(`
       <h2>Settings</h2>
       <div class="acct-slot">${accountHTML()}</div>
+      <div class="link-slot"></div>
       <h3>Practice</h3>
       <div class="settings">
         <label class="srow"><span>Speak characters aloud<small>Uses your device’s Japanese voice</small></span>${chk('sound')}</label>
@@ -1540,6 +1541,7 @@
         <button class="btn danger" data-act="reset">Reset</button>
       </div>
       <p class="credit">Stroke-order data from <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener">KanjiVG</a> © Ulrich Apel, CC BY-SA 3.0.</p>`);
+    if (window.Link) Link.mount($('#modal .link-slot')); // a linked account on another site (js/link.js)
     $('#importFile').addEventListener('change', async (e) => {
       const f = e.target.files[0];
       if (!f) return;
