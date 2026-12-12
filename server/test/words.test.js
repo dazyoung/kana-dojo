@@ -21,7 +21,7 @@ describe('progress format: words, inbox and prefs', () => {
     const p = M.clean({ v: 5, gen: 3, cards: { 'あ|read': card(10) }, log: {} });
     assert.equal(p.v, 6);
     assert.deepEqual([p.words, p.inbox, p.prefs], [{}, {}, {}]);
-    assert.deepEqual(p.cards['あ|read'], card(10), 'FSRS cards are kept as they are');
+    assert.deepEqual(p.cards['あ|read'], { ...card(10), step: 0 }, 'FSRS cards are kept as they are (step 0 when missing)');
     assert.equal(p.gen, 3);
     const old = M.clean({ v: 4, gen: 0, cards: { 'あ|read': { level: 6, due: 50, ok: 1, bad: 0, last: 10, t: 10, at: 10 } }, log: {} });
     assert.deepEqual([old.words, old.inbox, old.prefs], [{}, {}, {}]);

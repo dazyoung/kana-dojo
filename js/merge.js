@@ -1,12 +1,14 @@
 // Progress format + merging. Shared by the browser (window.KanaMerge) and the server (require).
 //
 // Progress (format 6):
-//   { v: 6, gen, cards: { "あ|read": { state, stab, diff, due, ok, bad, last, t, at } }, log: { "2026-11-24": { <device>: { n, ok } } },
+//   { v: 6, gen, cards: { "あ|read": { state, step, stab, diff, due, ok, bad, last, t, at } }, log: { "2026-11-24": { <device>: { n, ok } } },
 //     words: { "w:紙:かみ": { src, at, t, tag?, m?, s?, k? } }, inbox: { <id>: { x, s?, via?, at, t } }, prefs: { dailyGoal: { v, t } } }
 //
-// - cards: one per character+skill. `state`, `stab` (days) and `diff` are the FSRS memory state (see fsrs.js),
-//   `at` is when it was learned (0 if learned before that was recorded). Units are kana, kanji, or words as "w:word:reading"; `t` is when the card last changed; when two
-//   devices both changed a card, the newer change wins.
+// - cards: one per character+skill. `state`, `step`, `stab` (days) and `diff` are the FSRS memory state
+//   (see fsrs.js; `step` was added later, and is 0 when missing), stored to 4 significant digits. `last`
+//   is when it was last reviewed, `at` when it was learned (0 if learned before that was recorded). Units
+//   are kana, kanji, or words as "w:word:reading"; `t` is when the card last changed; when two devices
+//   both changed a card, the newer change wins.
 // - log: answers per day, counted separately per device so totals from several devices add up
 //   correctly no matter how often they sync (each device's count only ever grows).
 // - gen: bumped (set to the current time) by "Reset" and "Import". Progress from an older
@@ -27,8 +29,9 @@
 // Older formats are converted when cleaned: format 1 (one answer count per day) and formats 1–2,
 // whose levels were 1–8 on a slower timeline (4h, 1d, 2d, 4d, 8d, 16d, 35d, 90d). Each old level
 // moves to the format 3 level with the nearest wait. Formats 1–4 scheduled with a fixed 12-level ladder:
-// those cards get the stability of their level's wait and keep their due date. Formats 1–5 had no words,
-// inbox or prefs: they start empty.
+// those cards get the stability of their level's wait and keep their due date. Ladder cards are spotted
+// card by card (no `state`), every time, so one sent by a page still running an older version converts
+// too, wherever it turns up. Formats 1–5 had no words, inbox or prefs: they start empty.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -55,30 +58,33 @@
 
   const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   const num = (x, d = 0) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+  const sig4 = (x) => Number(x.toPrecision(4)); // keeps stored cards small
   const int = (x, lo, hi) => Math.min(hi, Math.max(lo, Math.round(num(x))));
 
   const text = (x, max) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
   const empty = (gen = 0) => ({ v: FORMAT, gen, cards: {}, log: {}, words: {}, inbox: {}, prefs: {} });
 
-  // `ladder`: the card comes from a version that used levels (formats 1–4); `oldLevels`: formats 1–2.
-  function cleanCard(c, ladder, oldLevels) {
+  // A card from a version that used levels (formats 1–4) has no `state`; `oldLevels`: formats 1–2.
+  function cleanCard(c, oldLevels) {
     if (!isObj(c)) return null;
     const last = num(c.last);
-    let state, stab, diff;
-    if (ladder) {
+    let state, step = 0, stab, diff;
+    if (typeof c.state !== 'number') {
       let level = int(c.level, 0, 99);
       if (oldLevels) level = OLD_LEVELS[Math.min(level, OLD_LEVELS.length - 1)];
       level = Math.min(level, LEVEL_DAYS.length - 1);
       state = level === 0 ? 0 : level <= 4 ? 1 : 2; // 1–4 were the first-day steps
+      if (state === 1) step = level - 1; // and carry on through them
       stab = Math.max(0.01, LEVEL_DAYS[level]);
       diff = DEFAULT_DIFF;
     } else {
       state = int(c.state, 0, 3);
-      stab = Math.min(36500, Math.max(0.01, num(c.stab, 0.01)));
+      step = int(c.step, 0, 99);
+      stab = Math.min(36500, Math.max(0.001, num(c.stab, 0.01)));
       diff = Math.min(10, Math.max(1, num(c.diff, DEFAULT_DIFF)));
     }
     return {
-      state, stab, diff, due: num(c.due), ok: int(c.ok, 0, 1e9), bad: int(c.bad, 0, 1e9),
+      state, step, stab: sig4(stab), diff: sig4(diff), due: num(c.due), ok: int(c.ok, 0, 1e9), bad: int(c.bad, 0, 1e9),
       last, t: num(c.t, last), at: num(c.at),
     };
   }
@@ -134,13 +140,13 @@
   function clean(p, device = 'old') {
     const out = empty(isObj(p) ? num(p.gen) : 0);
     if (!isObj(p)) return out;
-    const ladder = num(p.v, 1) < 5, oldLevels = num(p.v, 1) < 3;
+    const oldLevels = num(p.v, 1) < 3;
     if (isObj(p.cards)) {
       let n = 0;
       for (const k of Object.keys(p.cards)) {
         if (n >= LIMITS.cards) break;
         if (!CARD_KEY.test(k)) continue;
-        const c = cleanCard(p.cards[k], ladder, oldLevels);
+        const c = cleanCard(p.cards[k], oldLevels);
         if (c) { out.cards[k] = c; n++; }
       }
     }
@@ -195,7 +201,9 @@
     if (a.t !== b.t) return a.t > b.t ? a : b;
     if (a.ok + a.bad !== b.ok + b.bad) return a.ok + a.bad > b.ok + b.bad ? a : b;
     if (a.stab !== b.stab) return a.stab > b.stab ? a : b;
-    return a.due >= b.due ? a : b;
+    if (a.due !== b.due) return a.due > b.due ? a : b;
+    if (a.diff !== b.diff) return a.diff < b.diff ? a : b;
+    return a.state * 100 + a.step >= b.state * 100 + b.step ? a : b;
   }
 
   // Merge two cleaned progress objects. Returns a new object (inputs aren't modified).
@@ -227,7 +235,8 @@
     if (ka.length !== kb.length) return false;
     for (const k of ka) {
       const x = a.cards[k], y = b.cards[k];
-      if (!y || x.t !== y.t || x.state !== y.state || x.stab !== y.stab || x.diff !== y.diff || x.due !== y.due || x.ok !== y.ok || x.bad !== y.bad || x.at !== y.at) return false;
+      if (!y || x.t !== y.t || x.state !== y.state || x.step !== y.step || x.stab !== y.stab || x.diff !== y.diff || x.due !== y.due
+        || x.ok !== y.ok || x.bad !== y.bad || x.at !== y.at || x.last !== y.last) return false;
     }
     const da = Object.keys(a.log), db = Object.keys(b.log);
     if (da.length !== db.length) return false;
@@ -246,5 +255,5 @@
     answers: Object.values(p.log).reduce((s, devs) => s + Object.values(devs).reduce((t, e) => t + e.n, 0), 0),
   });
 
-  return { empty, clean, merge, same, copy, stats, DEVICE, FORMAT, WORD_KEY, INBOX_KEY, SOURCES, PREFS, TEXT };
+  return { empty, clean, cleanCard: (c) => cleanCard(c, false), merge, same, copy, stats, DEVICE, FORMAT, WORD_KEY, INBOX_KEY, SOURCES, PREFS, TEXT };
 });
