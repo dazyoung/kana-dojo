@@ -165,17 +165,20 @@
 
   // ---------- when to sync ----------
   const canSync = location.protocol === 'http:' || location.protocol === 'https:';
+  // Whether there's a server to sign in to. Opened offline, that's unknown until the connection is back.
+  const health = () => api('health').then((h) => { state.server = 'yes'; state.signups = h.signups !== false; emit('status'); })
+    .catch((e) => { if (!e.offline) { state.server = 'no'; emit('status'); } });
   if (canSync) {
-    api('health').then((h) => { state.server = 'yes'; state.signups = h.signups !== false; emit('status'); })
-      .catch(() => { state.server = 'no'; emit('status'); });
+    health();
     if (acc.token) sync();
     document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.server === 'unknown') health();
       if (!acc.token) return;
       if (document.hidden) { if (acc.dirty) sync(); } // send before the app goes into the background
       else if (Date.now() - (acc.lastSync || 0) > 15e3) sync();
     });
     window.addEventListener('pagehide', () => { if (acc.token && acc.dirty) sync(); }); // closing the tab
-    window.addEventListener('online', () => { if (acc.token) sync(); });
+    window.addEventListener('online', () => { if (state.server !== 'yes') health(); if (acc.token) sync(); });
     setInterval(() => { if (acc.token && !document.hidden) sync(); }, 5 * 60e3);
   } else {
     state.server = 'no';

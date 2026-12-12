@@ -22,6 +22,11 @@ into the next release, commits it and tags it (see README → Versions and relea
 - Linked accounts: a self-hosted copy can keep an account in sync, both ways, with an account on the public site
   (Settings → Linked account). It keeps only the sign-in there, never the password, pauses and says which copy
   needs updating if their progress formats differ, and asks to sign in again when the sign-in stops working.
+- Works offline and installs as an app: Add to Home Screen on iPhone and iPad, Add to Dock on a Mac. A service
+  worker keeps the app's files on the device (the server works out which from the files it serves, so new ones
+  are included), keeps each level's stroke data once used, and never keeps the API. A new version installs in
+  the background and the app switches to it on the home screen. On iOS the Home Screen app has its own storage:
+  sign in there once.
 - The choice of what Review includes (hiragana, katakana, kanji, words) moved from its own row into a small
   menu on the Review button, with how many are due in each. The saved choice is unchanged.
 - Deploys come from GitHub Actions: every merge to `main` runs the tests, deploys to staging, checks it there,
