@@ -15,7 +15,7 @@ node server/server.js        # then open http://localhost:8000   (or: npm start)
 ```
 
 Other devices on the same network can open `http://<this computer's name or IP>:8000`. On an iPad or
-iPhone, Share → **Add to Home Screen** makes it open full-screen like an app.
+iPhone, Share → **Add to Home Screen** makes it open full-screen like an app (on a Mac, Safari's File → **Add to Dock**). Once opened, a service worker keeps the app's files on the device, so it opens and runs reviews offline; stroke data is saved as it's used, and a new version is picked up (and the page reloaded) soon after a deploy. It needs an `https://` address or `localhost`; browsers don't allow service workers on plain `http://` addresses on a network.
 
 Edits to the app's files (html/css/js) show up on the next page reload; edits to `server/` need a
 restart. You can also open `index.html` straight from disk: everything works except accounts and
