@@ -6,11 +6,11 @@
 //                         [--base /kana] [--trust-proxy 1] [--contact you@example.com] [--log-days 30]
 //                         [--store sqlite|firestore] [--project <gcp project>] [--database staging]
 //                         [--donate https://buymeacoffee.com/you] [--public-url https://example.web.app]
-//                         [--proxy-nets 142.250.0.0/15,…]
+//                         [--proxy-nets 142.250.0.0/15,…] [--link off]
 //
 // (Each flag can also be set with an environment variable: PORT, HOST, KANA_DB, KANA_SIGNUPS, KANA_BASE,
 // TRUST_PROXY, KANA_CONTACT, KANA_LOG_DAYS, KANA_STORE, GOOGLE_CLOUD_PROJECT, KANA_FIRESTORE_DB, KANA_DONATE_URL,
-// KANA_PUBLIC_URL, KANA_PROXY_NETS; KANA_LOG_FORWARDED=1 also logs each API request's forwarding headers.)
+// KANA_PUBLIC_URL, KANA_PROXY_NETS, KANA_LINK; KANA_LOG_FORWARDED=1 also logs each API request's forwarding headers.)
 'use strict';
 const crypto = require('node:crypto');
 const http = require('node:http');
@@ -24,6 +24,7 @@ const { hashPassword, checkPassword } = require('./passwords');
 const M = require('../js/merge');
 const { appVersion } = require('./version');
 const { metrics } = require('./metrics');
+const { createLink } = require('./link');
 
 const arg = (name, env, def) => {
   const i = process.argv.indexOf('--' + name);
@@ -71,6 +72,8 @@ const SIGNUPS_PER_DAY = Math.max(1, Math.floor(Number(process.env.KANA_SIGNUPS_P
 // https://example.com/kana). The app still answers at / too.
 const BASE = String(arg('base', 'KANA_BASE', '')).replace(/\/+$/, '');
 if (BASE && !/^\/[\w.-]+(\/[\w.-]+)*$/.test(BASE)) throw new Error(`--base must look like /kana, not "${BASE}"`);
+// Linking accounts here to accounts on another Kana Dojo site, e.g. the public one (server/link.js; SQLite store only).
+const LINK = arg('link', 'KANA_LINK', 'on') !== 'off';
 
 const store = openStore({ kind: STORE, file: DB_FILE, project: PROJECT, database: DATABASE });
 const db = accounts(store);
@@ -368,6 +371,7 @@ const routes = {
     const body = await readJSON(req);
     if (!(Number(body.client) >= M.FORMAT)) throw new HttpError(409, 'The app was updated. Reload the page to keep syncing.');
     const progress = await syncProgress(user.id, body.progress);
+    if (link) link.touched(user.id).catch(() => {}); // a linked account syncs with the other site soon
     usage.add({ syncs: 1 });
     usage.seen('accounts', user.id).catch(() => {});
     return { format: M.FORMAT, progress, stats: M.stats(progress) };
@@ -396,6 +400,10 @@ const routes = {
     return { ok: true };
   },
 };
+
+// Linked accounts (server/link.js): on a self-hosted copy (the SQLite store), unless turned off.
+const link = STORE === 'sqlite' && LINK ? createLink({ sqlite: store.db, store, accounts: db, authUser, HttpError, readJSON, tooMany }) : null;
+if (link) Object.assign(routes, link.routes);
 
 async function handleApi(req, res, p) {
   const t0 = Date.now();
@@ -445,6 +453,7 @@ server.requestTimeout = 60e3;
 
 server.listen(PORT, HOST, () => {
   console.log(`${new Date().toISOString()} Kana Dojo ${appVersion().label} on http://localhost:${PORT}  (${STORE_INFO}, sign-ups ${SIGNUPS ? 'open' : 'closed'})`);
+  if (link) link.start();
 });
 
 const expire = () => db.expireSessions().catch((e) => console.error(new Date().toISOString(), 'expiring sign-ins failed:', e.message));
@@ -454,6 +463,7 @@ setInterval(expire, 24 * 3600e3).unref();
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
     server.close();
+    if (link) link.stop();
     Promise.resolve(usage.flush()).then(() => store.close()).finally(() => process.exit(0));
   });
 }

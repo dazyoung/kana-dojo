@@ -113,6 +113,7 @@ function open(file) {
   return {
     kind: 'sqlite',
     file,
+    db, // the database itself, for features that keep their own tables here (server/link.js)
 
     // ---------- users ----------
     async userByName(name) { return user(q.userByName.get(name)); },

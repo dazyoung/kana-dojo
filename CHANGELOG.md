@@ -19,6 +19,9 @@ into the next release, commits it and tags it (see README → Versions and relea
   format is now 5.
 - Typed answers and romaji for loanwords with small vowels and ヴ now read properly: フォ is "fo", ティ "ti",
   ウィ "wi", シェ "she", ヴァ "va" (スマートフォン is "sumaatofon", not "sumaatofuon").
+- Linked accounts: a self-hosted copy can keep an account in sync, both ways, with an account on the public site
+  (Settings → Linked account). It keeps only the sign-in there, never the password, pauses and says which copy
+  needs updating if their progress formats differ, and asks to sign in again when the sign-in stops working.
 - The choice of what Review includes (hiragana, katakana, kanji, words) moved from its own row into a small
   menu on the Review button, with how many are due in each. The saved choice is unchanged.
 - Deploys come from GitHub Actions: every merge to `main` runs the tests, deploys to staging, checks it there,

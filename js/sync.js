@@ -189,5 +189,6 @@
     get pending() { return !!acc.dirty; },
     on: (f) => listeners.push(f),
     sync, signIn, signOut, changePassword, deleteAccount,
+    api, // the server's API, signed in (js/link.js)
   };
 })();
