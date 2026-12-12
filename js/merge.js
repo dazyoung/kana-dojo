@@ -37,7 +37,10 @@
   const CARD_KEY = /^[^|\s]{1,60}\|[a-z]{1,16}$/; // unit (kana, kanji or "w:word:reading") | skill
   const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
   const DEVICE = /^[a-z0-9]{3,32}$/;
-  const LIMITS = { cards: 50000, days: 20000, devicesPerDay: 50, words: 20000, inbox: 2000, prefs: 50 };
+  const LIMITS = { cards: 50000, days: 20000, devicesPerDay: 50, words: 10000, inbox: 500, prefs: 50 };
+  // Longest text kept in a word or inbox item, in characters. Short, so a big pool stays small: progress has to fit
+  // the server's limit and the browser's storage (2,000 words with a meaning and a sentence take about 0.4 MB).
+  const TEXT = { tag: 40, m: 200, s: 200, x: 100, via: 24 };
   const FORMAT = 6; // 6: words, inbox and prefs (My words). 5: FSRS scheduling (state, stab, diff) instead of levels. 4: kanji and word cards
   const WORD_KEY = /^(?=[^|\s]{1,60}$)w:[^:]+:[^:]+$/; // a word's unit id, short enough for its cards (CARD_KEY)
   const INBOX_KEY = /^[a-z0-9]{6,32}$/;
@@ -86,7 +89,7 @@
     if (!isObj(e)) return null;
     if (e.del) return gone(e);
     const w = { src: SOURCES.includes(e.src) ? e.src : 'typed', at: num(e.at), t: num(e.t, num(e.at)) };
-    const tag = text(e.tag, 80), m = text(e.m, 500), sentence = text(e.s, 500);
+    const tag = text(e.tag, TEXT.tag), m = text(e.m, TEXT.m), sentence = text(e.s, TEXT.s);
     if (tag) w.tag = tag;
     if (m) w.m = m;
     if (sentence) w.s = sentence;
@@ -96,10 +99,10 @@
   function cleanInbox(e) {
     if (!isObj(e)) return null;
     if (e.del) return gone(e);
-    const x = text(e.x, 200);
+    const x = text(e.x, TEXT.x);
     if (!x) return null;
     const i = { x, at: num(e.at), t: num(e.t, num(e.at)) };
-    const sentence = text(e.s, 500), via = text(e.via, 24);
+    const sentence = text(e.s, TEXT.s), via = text(e.via, TEXT.via);
     if (sentence) i.s = sentence;
     if (via) i.via = via;
     return i;
@@ -243,5 +246,5 @@
     answers: Object.values(p.log).reduce((s, devs) => s + Object.values(devs).reduce((t, e) => t + e.n, 0), 0),
   });
 
-  return { empty, clean, merge, same, copy, stats, DEVICE, FORMAT, WORD_KEY, INBOX_KEY, SOURCES, PREFS };
+  return { empty, clean, merge, same, copy, stats, DEVICE, FORMAT, WORD_KEY, INBOX_KEY, SOURCES, PREFS, TEXT };
 });

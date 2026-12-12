@@ -34,7 +34,8 @@ into the next release, commits it and tags it (see README → Versions and relea
   while reviews pile up; "Learn now" starts one at once. The My words list filters by source and stage, and edits
   or removes words. The pool and the goal sync with your account.
 - Progress format 6 (`FORMAT` in `js/merge.js`): adds `words` (the pool), `inbox` (for quick capture, coming next)
-  and `prefs` (settings that belong to the account, such as the daily goal). Older progress converts as it loads;
+  and `prefs` (settings that belong to the account, such as the daily goal). A word keeps a meaning and a sentence
+  of up to 200 characters each, and the inbox up to 500 items. Older progress converts as it loads;
   pages from before this release need a reload to keep syncing, and a linked self-hosted copy pauses until it
   is updated too.
 - `GET /api/dict?q=` looks words up (server/dictionary.js, from `server/dict/jmdict.txt`, built by
