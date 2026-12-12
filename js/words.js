@@ -78,6 +78,28 @@
     return { state: 'ready', n: Math.min(BATCH, goal - doneToday, queued) };
   }
 
+  // Days until each JLPT level's words have all been met, at `goal` new words a day, every day. `left` is
+  // [{ level, n }] in the order they're learned (N5 first); `ahead` words (queued, not on the lists) come first.
+  // A level with nothing left is 0 (done); with no goal, every level is null.
+  function levelDays(left, ahead, goal) {
+    if (!(goal > 0)) return left.map(() => null);
+    let total = ahead;
+    return left.map(({ n }) => {
+      total += n;
+      return n ? Math.ceil(total / goal) : 0;
+    });
+  }
+  // A number of days, short enough for a table cell: "1 day", "9 days", "3 wk", "5 mo", "2.5 yr".
+  function spanText(days) {
+    if (days <= 1) return '1 day';
+    if (days < 14) return `${days} days`;
+    if (days < 61) return `${Math.round(days / 7)} wk`;
+    const months = days / (365.25 / 12);
+    if (months < 23.5) return `${Math.round(months)} mo`;
+    const years = days / 365.25;
+    return `${years < 9.95 ? Math.round(years * 10) / 10 : Math.round(years)} yr`;
+  }
+
   const goalOf = (prefs) => {
     const g = prefs && prefs.dailyGoal;
     return g && typeof g.v === 'number' ? g.v : DEFAULT_GOAL;
@@ -180,6 +202,16 @@
     }
 
     const doneToday = () => learnedOn(rec().cards, S.today(), S.today);
+    // What's left to meet: each JLPT level's words not learned or removed (N5 first), and the queued words that
+    // aren't on the lists, which come before them.
+    function levelsLeft() {
+      const ws = words();
+      const left = D.LEVELS.map((level) => ({
+        level, n: (D.byLevel.vocab[level] || []).filter((id) => !learned(id) && !(ws[id] && ws[id].del)).length,
+      }));
+      const ahead = queue(ws, learned).filter((id) => !(K.info[id] && K.info[id].level)).length;
+      return { left, ahead };
+    }
     const queued = () => queue(words(), learned);
 
     // Every word in the pool, learned or not: pool entries plus words learned some other way (JLPT lessons).
@@ -213,7 +245,7 @@
 
     apply();
     return {
-      GOALS, DEFAULT_GOAL, MAX_GOAL, BATCH, SOURCE_NAMES, minutesFor, pileLimit,
+      GOALS, DEFAULT_GOAL, MAX_GOAL, BATCH, SOURCE_NAMES, minutesFor, pileLimit, levelDays, spanText, levelsLeft,
       apply, entry, removed, add, update, remove, nextJlpt, addJlpt, goal, setGoal, doneToday, queued, all, stageOf,
       lessonUnits, wordId, parseId, fitMeaning,
       sentence: (id) => (entry(id) && entry(id).s) || '',
@@ -222,5 +254,5 @@
     };
   }
 
-  return { GOALS, DEFAULT_GOAL, MAX_GOAL, BATCH, minutesFor, pileLimit, queue, learnedOn, gate, goalOf, parseId, wordId, fitMeaning, browser };
+  return { GOALS, DEFAULT_GOAL, MAX_GOAL, BATCH, minutesFor, pileLimit, levelDays, spanText, queue, learnedOn, gate, goalOf, parseId, wordId, fitMeaning, browser };
 });

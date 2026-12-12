@@ -242,9 +242,43 @@
           value="${custom ? goal : ''}" placeholder="Other" aria-label="Another number of new words a day"><small>${custom ? fmtMin(W.minutesFor(goal)) : 'a day'}</small></label>
       </div>
       <p class="muted small-note">Minutes a day once reviews settle, at about 10 reviews for each new word a day. New words come
-        after the day’s reviews, and pause when reviews pile up. Synced to your account.</p>`;
+        after the day’s reviews, and pause when reviews pile up. Synced to your account.</p>
+      <div id="mw-eta"></div>`;
     const inp = $('#mw-custom');
+    const left = W.levelsLeft();
+    paintEta(left, goal);
+    // A number being typed shows its minutes and its column straight away; it's saved on change.
+    inp.addEventListener('input', () => {
+      const v = inp.value.trim(), n = Math.min(W.MAX_GOAL, Math.round(Number(v)));
+      const typed = v !== '' && Number.isFinite(n) && n >= 0 ? n : null;
+      inp.nextElementSibling.textContent = typed ? fmtMin(W.minutesFor(typed)) : custom ? fmtMin(W.minutesFor(goal)) : 'a day';
+      paintEta(left, typed === null ? goal : typed);
+    });
     inp.addEventListener('change', () => { if (inp.value !== '') { W.setGoal(inp.value); paintGoal(); } });
+  }
+
+  // How long each JLPT level takes at each goal: the presets, plus the learner's own number when it isn't one of
+  // them, with the chosen (or typed) goal's column marked. Each level counts the ones before it.
+  function paintEta({ left, ahead }, sel) {
+    const el = $('#mw-eta');
+    if (!el) return;
+    const cols = [...W.GOALS, ...(sel > 0 && !W.GOALS.includes(sel) ? [sel] : [])];
+    const days = cols.map((n) => W.levelDays(left, ahead, n));
+    const by = (d) => new Date(Date.now() + d * DAY).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    const on = (n) => (n === sel ? ' class="on"' : '');
+    const cell = (n, d) => `<td${on(n)}${d ? ` title="Done by about ${by(d)}"` : ''}>${d ? W.spanText(d) : '✓'}</td>`;
+    el.innerHTML = `
+      <div class="mw-eta">
+        <table>
+          <caption>Time to meet every word, level by level</caption>
+          <thead><tr><th scope="col">Level</th><th scope="col">Left</th>${cols.map((n) => `<th scope="col"${on(n)}>${n}<small>/day</small></th>`).join('')}</tr></thead>
+          <tbody>${left.map((l, r) => `
+            <tr><th scope="row">N${l.level}</th><td>${l.n ? l.n.toLocaleString() : '✓'}</td>${cols.map((n, c) => cell(n, days[c][r])).join('')}</tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small-note">If you learn your full goal every day: N5 first, then N4 and so on${ahead ? `, after the ${plural(ahead, 'word')} of your own in the queue` : ''}.
+        Each level’s time includes the levels before it. Reviews carry on after a word is met.</p>`;
   }
 
   const SORT_LEARNED = (id) => Math.max(...['meaning', 'reading'].map((sk) => (S.card(id, sk) || {}).at || 0));

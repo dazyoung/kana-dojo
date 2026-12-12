@@ -230,6 +230,10 @@ Words you meet in a textbook, a lesson, a web page or manga can join your review
   your account, so it's the same on every device. *Learn N new words* takes a few from the queue at a time, captured
   words first, then oldest first. New words come only once the day's due reviews are done, and pause by
   themselves while reviews pile up (more than twice the usual load due in the next day).
+- **How long each level takes**: under the daily goal, a table shows the time to meet every word of each JLPT
+  level at 5, 10, 15 and 20 new words a day, and at your own number (it updates as you type). It goes N5 first and
+  each level includes the ones before it. It counts the level's words you haven't learned or removed, after any
+  words of your own already queued, and assumes the full goal every day.
 - **My words** lists every word in your pool, learned or queued, to filter by source (JLPT list, typed in,
   captured, imported) and stage, and to edit (meaning, sentence, kanji) or remove. Removing a learned word stops its
   reviews; adding it again later carries on where it left off.
