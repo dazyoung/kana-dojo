@@ -129,10 +129,13 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 const PUBLIC_FILES = new Set(['/index.html', '/icon.png']);
+const SW = path.join(ROOT, 'js', 'sw.js'); // served at the app's root, whatever --base is, so it controls the whole app
 const PUBLIC_DIRS = ['/css/', '/js/', '/data/'];
 
 function publicPath(p) {
   if (p === '/') p = '/index.html';
+  if (p === '/sw.js') return SW;
+  if (p === '/manifest.webmanifest') return MANIFEST;
   if (PUBLIC_FILES.has(p)) return path.join(ROOT, p);
   for (const d of PUBLIC_DIRS) {
     const name = p.slice(d.length);
@@ -153,11 +156,21 @@ function indexHtml() {
       `  <meta name="site" data-contact="${attr(CONTACT)}" data-log-days="${LOG_DAYS || ''}" data-donate="${attr(DONATE)}">\n</head>`);
 }
 
+// The web app manifest (Add to Home Screen / Dock). Its URLs are relative, so it works under --base too.
+const MANIFEST = path.join(ROOT, 'manifest.webmanifest'); // not a real file: generated
+const manifestJson = () => JSON.stringify({
+  name: 'Kana Dojo', short_name: 'Kana Dojo', description: 'Learn to read and write Japanese.',
+  start_url: './', scope: './', id: './', display: 'standalone', background_color: '#f5f1e8', theme_color: '#f5f1e8',
+  icons: [{ src: 'icon.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
+});
+// The service worker (js/sw.js) is stamped with the app's version, so each deploy installs a new one.
+const swJs = () => fs.readFileSync(SW, 'utf8').replace("const VERSION = 'dev';", `const VERSION = ${JSON.stringify(appVersion().label)};`);
+
 function serveStatic(req, res, p) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJSON(res, 405, { error: 'Method not allowed' });
   const file = publicPath(p);
   let st = null;
-  try { if (file) st = fs.statSync(file); } catch (e) { /* missing */ }
+  try { if (file) st = file === MANIFEST ? { isFile: () => true, size: 0, mtimeMs: 0 } : fs.statSync(file); } catch (e) { /* missing */ }
   if (!st || !st.isFile()) {
     res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('Not found');
@@ -165,7 +178,8 @@ function serveStatic(req, res, p) {
   const type = TYPES[path.extname(file)] || 'application/octet-stream';
   // Text files are sent gzipped when the browser accepts it (the kanji and word data shrink ~4x).
   const gz = /^(text\/|application\/(json|manifest)|image\/svg)/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-  const body = file === INDEX ? Buffer.from(indexHtml()) : null; // generated rather than read as is
+  const body = file === INDEX ? Buffer.from(indexHtml()) // generated rather than read as is
+    : file === SW ? Buffer.from(swJs()) : file === MANIFEST ? Buffer.from(manifestJson()) : null;
   const tag = body ? crypto.createHash('sha1').update(body).digest('base64url').slice(0, 16)
     : `${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}`;
   const etag = gz ? `"${tag}-gz"` : `"${tag}"`;
