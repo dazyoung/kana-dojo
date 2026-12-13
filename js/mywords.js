@@ -86,19 +86,19 @@
   const learnNow = (id) => startLesson([id], 'New word');
 
   // ---------- Add words ----------
-  let look = { q: '', results: [], seq: 0, error: '', busy: false };
+  let look = { q: '', results: [], groups: [], seq: 0, error: '', busy: false };
   let lookTimer = null;
   let alsoKanji = false;
 
   function openAdd(prefill = '') {
-    look = { q: '', results: [], seq: look.seq + 1, error: '', busy: false };
+    look = { q: '', results: [], groups: [], seq: look.seq + 1, error: '', busy: false };
     const lv = Number(S.settings.vocabLevel) || 5;
     app().modal(`
       <h2>Add words</h2>
-      <p class="muted">Look up a word you met, in kanji, kana or romaji, and pick the right entry. It joins your queue,
-        and new words come a few at a time, up to your daily goal.</p>
+      <p class="muted">Look up a word you met, in kanji, kana or romaji, or type it in English to find the Japanese for it,
+        and pick the right entry. It joins your queue, and new words come a few at a time, up to your daily goal.</p>
       <form class="mw-search" autocomplete="off">
-        <input id="mw-q" type="search" placeholder="食べる, たべる or taberu" aria-label="Word to look up"
+        <input id="mw-q" type="search" placeholder="食べる, たべる, taberu or eat" aria-label="Word to look up, in Japanese or English"
           autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search" value="${esc(prefill)}">
       </form>
       <details class="mw-more">
@@ -146,7 +146,7 @@
   async function lookUp(q) {
     q = q.trim();
     const seq = ++look.seq;
-    if (!q) { look = { ...look, q, results: [], error: '', busy: false }; return paintResults(); }
+    if (!q) { look = { ...look, q, results: [], groups: [], error: '', busy: false }; return paintResults(); }
     look.busy = true;
     paintResults();
     try {
@@ -154,13 +154,25 @@
       const json = await res.json().catch(() => ({}));
       if (seq !== look.seq) return;
       if (!res.ok) throw new Error(json.error || `Server error (${res.status})`);
-      look = { ...look, q, results: json.results || [], error: '', busy: false };
+      look = { ...look, q, ...groupResults(q, json), error: '', busy: false };
     } catch (e) {
       if (seq !== look.seq) return;
-      look = { ...look, q, results: [], busy: false,
+      look = { ...look, q, results: [], groups: [], busy: false,
         error: e instanceof TypeError ? 'Can’t reach the server to look words up. Check your connection.' : e.message };
     }
     paintResults();
+  }
+
+  // Latin letters may be romaji or English, so the server answers both: words read that way (results) and words with
+  // that meaning (english). Whole-word romaji matches come first ("sake" is 酒); otherwise the meanings do ("water").
+  // Next to English, the romaji list keeps its first few: the rest only start that way, and would bury the meanings.
+  function groupResults(q, json) {
+    const jp = json.results || [], en = json.english || [];
+    if (!en.length) return { results: jp, groups: [{ title: '', n: jp.length }] };
+    const asRomaji = { title: `“${q}” as romaji`, list: jp.slice(0, 5) };
+    const asEnglish = { title: `Japanese for “${q}”`, list: en };
+    const order = (json.exact ? [asRomaji, asEnglish] : [asEnglish, asRomaji]).filter((g) => g.list.length);
+    return { results: order.flatMap((g) => g.list), groups: order.map((g) => ({ title: g.title, n: g.list.length })) };
   }
 
   function resultHTML(r, i) {
@@ -182,7 +194,13 @@
     if (look.error) { el.innerHTML = `<p class="mw-msg bad">${esc(look.error)}</p>`; return; }
     if (!look.q) { el.innerHTML = ''; return; }
     if (!look.results.length) { el.innerHTML = look.busy ? '<p class="mw-msg muted">Looking up…</p>' : `<p class="mw-msg muted">Nothing found for “${esc(look.q)}”.</p>`; return; }
-    el.innerHTML = `<ul class="mw-reslist${look.busy ? ' busy' : ''}">${look.results.map(resultHTML).join('')}</ul>`;
+    let at = 0;
+    el.innerHTML = look.groups.map((g) => {
+      const from = at;
+      at += g.n;
+      return `${g.title ? `<h4 class="mw-group">${esc(g.title)}</h4>` : ''}
+        <ul class="mw-reslist${look.busy ? ' busy' : ''}">${look.results.slice(from, at).map((r, j) => resultHTML(r, from + j)).join('')}</ul>`;
+    }).join('');
   }
 
   function pick(i, now) {

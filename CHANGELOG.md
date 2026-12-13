@@ -12,6 +12,9 @@ into the next release, commits it and tags it (see README → Versions and relea
 
 ## Unreleased
 
+- My words → Add words also looks up English: type "water" or "to eat" and pick the Japanese word to add. Words whose
+  meaning is just what you typed come first, JLPT words before rarer ones. Something that's both romaji and English
+  ("sake") shows both, under headings.
 - My words: under New words a day, a table of how long it takes to meet every word of each JLPT level (N5 first,
   each level counting the ones before it) at 5, 10, 15 and 20 a day and at your own number, which updates as you
   type.

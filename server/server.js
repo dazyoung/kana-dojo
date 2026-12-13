@@ -307,7 +307,8 @@ const routes = {
     return { ok: true };
   },
 
-  // Dictionary look-up for My words (server/dictionary.js): ?q= in kanji, kana or romaji. No sign-in needed: My words
+  // Dictionary look-up for My words (server/dictionary.js): ?q= in kanji, kana or romaji, or an English meaning (answered
+  // in `english`, next to romaji `results`). No sign-in needed: My words
   // works without an account too. An empty q just gets the dictionary ready (the app sends one when the Add box opens).
   'GET /api/dict': async (req) => {
     if (tooMany('dict:' + clientIp(req), 120, 60e3)) throw new HttpError(429, 'Too many look-ups. Try again in a minute.');

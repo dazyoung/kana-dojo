@@ -54,6 +54,9 @@
 .mw-res.editing { border-color: var(--muted); }
 .mw-detail { align-self: stretch; align-items: center; margin-top: 4px; }
 
+.mw-group { margin: 14px 2px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.mw-group:first-child { margin-top: 6px; }
+
 .mw-jlpt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 
 .mw-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 4px; }
