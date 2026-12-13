@@ -252,6 +252,34 @@ describe('dictionary look-up', () => {
     assert.equal(W.wordId(k.word, k.reading), 'w:かかる:かかる'); // the JLPT list's card
   });
 
+  it('finds the Japanese for an English word, most useful first', () => {
+    const en = (q) => d.lookup(q).english.map((x) => x.word);
+    assert.deepEqual(d.lookup('water').english[0], { word: '水', reading: 'みず', meanings: d.lookup('water').english[0].meanings,
+      pos: ['n'], common: true, jlpt: 5, forms: [] });
+    assert.equal(en('eat')[0], '食べる');
+    assert.equal(en('to eat')[0], '食べる', '"to" in front of a verb is fine');
+    assert.equal(en('TO EAT')[0], '食べる');
+    assert.equal(en('book')[0], '本', 'a JLPT N5 word before less common ones meaning the same');
+    assert.equal(en('dog')[0], '犬', 'brackets inside a meaning, even nested, don’t get in the way');
+    assert.equal(en('teacher')[0], '先生', 'English that isn’t romaji at all');
+    assert.ok(en('hot water').includes('湯'), 'phrases');
+    assert.equal(en('living room')[0], '居間');
+  });
+
+  it('answers romaji and English together, without repeating a word', () => {
+    const r = d.lookup('sake');
+    assert.equal(r.exact, true);
+    assert.equal(r.results[0].word, '酒', 'romaji: さけ');
+    assert.ok(r.english.some((x) => x.word === 'お酒'), 'English: the drink');
+    assert.ok(!r.english.some((x) => x.word === '酒' && x.reading === 'さけ'), 'already among the romaji results');
+    assert.equal(d.lookup('water').exact, false);
+    assert.deepEqual(d.lookup('mizu').english, [], 'whole-word romaji: not every gloss that spells it out (mizu yokan)');
+    assert.equal(d.lookup('go').english[0].word, '行く', 'but a meaning that is exactly it still counts');
+    assert.deepEqual(d.lookup('食べる').english, [], 'Japanese typed in isn’t looked up as English');
+    assert.deepEqual(d.lookup('xqzw').english, []);
+    assert.deepEqual(d.lookup('to').english, [], 'little words alone find nothing');
+  });
+
   it('answers nothing for nothing', () => {
     assert.deepEqual(d.lookup('').results, []);
     assert.deepEqual(d.lookup('   ').results, []);

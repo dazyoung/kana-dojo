@@ -1,9 +1,11 @@
 // Dictionary look-up for My words: JMdict, shortened by tools/build_dictionary.py into server/dict/jmdict.txt.
-// Look up by kanji, kana or romaji; each result is a word and reading to learn, with its meanings.
+// Look up by kanji, kana or romaji, or by an English meaning; each result is a word and reading to learn, with its
+// meanings.
 //
 // The file stays in memory as it was read (a Buffer, ~18 MB). On first use an index of every kanji form and
 // reading (katakana as hiragana) is built: one string of sorted keys plus offsets, ~10 MB, in about half a
-// second. A look-up is then a binary search for the exact key and the keys that start with it.
+// second. A look-up is then a binary search for the exact key and the keys that start with it. Looking up by meaning
+// uses a second index, of the English words in each entry's senses, built the first time it's needed (~1 s).
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -187,12 +189,123 @@ function openDictionary({ file = FILE } = {}) {
     return c;
   }
 
-  // Look up what was typed. Returns { key, results: [{ word, reading, meanings: [sense…], pos, common, jlpt?, forms }] }:
-  // exact matches first (most common first), then words starting with it.
+  // The word an entry is usually written as, with its usual reading (for a match on its meaning).
+  function usualOf(e) {
+    const plainK = e.kanji.map((k, i) => ({ ...k, i })).filter((k) => !k.odd);
+    const plainR = e.readings.filter((r) => !r.odd);
+    const rs = plainR.length ? plainR : e.readings;
+    if (e.uk || !plainK.length) return { word: rs[0].form, reading: rs[0].form };
+    const k = plainK[0];
+    const r = rs.find((x) => !x.none && (!x.only || x.only.includes(k.i))) || rs[0];
+    return { word: k.form, reading: r.form };
+  }
+
+  const result = (e, c) => ({
+    word: c.word, reading: c.reading, meanings: e.senses, pos: e.pos, common: e.rank < 99, ...(c.jlpt ? { jlpt: c.jlpt } : {}),
+    forms: e.kanji.filter((x) => !x.odd && x.form !== c.word).map((x) => x.form).slice(0, 3),
+  });
+
+  // ---------- by English meaning ----------
+  // The index holds each entry's English words, outside brackets and without little words like "to" and "the":
+  // every distinct word once, sorted and joined into one string with offsets, and for each word the entries that
+  // use it (ascending). A look-up takes the entries of its rarest word and checks the whole phrase in their senses.
+  const STOP = new Set(['a', 'an', 'the', 'to', 'of', 'or', 'and', 'etc', 'e', 'g', 'esp', 'i']);
+  const unbracket = (s) => { let t = s, u; while ((u = t.replace(/\([^()]*\)/g, ' ')) !== t) t = u; return t; }; // nested too
+  const enText = (s) => unbracket(s.toLowerCase()).replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // A meaning as it's compared: lower case, no brackets or punctuation, and no "to", "a" or "the" in front.
+  const enKey = (s) => enText(s).replace(/^(to|a|an|the) /, '');
+  const enWords = (s) => [...new Set(enText(s).split(' ').filter((w) => w && !STOP.has(w)))];
+  // A sense's glosses: split at commas that aren't inside brackets.
+  const glosses = (sense) => sense.split(/,\s(?![^(]*\))/);
+  let en = null;
+  function loadEnglish() {
+    if (en) return en;
+    const d = load();
+    const t0 = Date.now();
+    const byWord = new Map();
+    for (let n = 0; n < d.starts.length; n++) {
+      const s = d.starts[n];
+      let e = d.buf.indexOf(10, s);
+      if (e < 0) e = d.buf.length;
+      const t = d.buf.lastIndexOf(9, e); // the senses are the last field
+      for (const w of enWords(d.buf.toString('utf8', t + 1, e).replace(/\|/g, ' '))) {
+        const list = byWord.get(w);
+        if (list) list.push(n); else byWord.set(w, [n]);
+      }
+    }
+    const words = [...byWord.keys()].sort();
+    const wordStarts = new Uint32Array(words.length + 1), listStarts = new Uint32Array(words.length + 1);
+    let at = 0, total = 0;
+    words.forEach((w, i) => { wordStarts[i] = at; at += w.length; listStarts[i] = total; total += byWord.get(w).length; });
+    wordStarts[words.length] = at;
+    listStarts[words.length] = total;
+    const ids = new Uint32Array(total);
+    words.forEach((w, i) => ids.set(byWord.get(w), listStarts[i]));
+    en = { text: words.join(''), wordStarts, listStarts, ids, count: words.length, ms: Date.now() - t0 };
+    return en;
+  }
+  // The entries whose senses use this English word.
+  function entriesWith(x, w) {
+    let lo = 0, hi = x.count;
+    const at = (i) => x.text.slice(x.wordStarts[i], x.wordStarts[i + 1]);
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (at(mid) < w) lo = mid + 1; else hi = mid;
+    }
+    return lo < x.count && at(lo) === w ? x.ids.subarray(x.listStarts[lo], x.listStarts[lo + 1]) : new Uint32Array(0);
+  }
+
+  // Japanese words with this English meaning, best first. A gloss that is just the meaning ("water") or has it as a
+  // whole word or phrase among a few others ("hot water") comes before one where it's lost in a longer gloss, and
+  // common words before uncommon ones. Then: the closer gloss, a match in the entry's first sense, and the more
+  // useful word: JLPT words first, N5 first, then other common words, most common first.
+  // With `exactOnly`, only words with a gloss that is just the meaning (for romaji that's also a whole word: "sake").
+  function lookupEnglish(q, { limit = 20, exactOnly = false } = {}) {
+    const key = enKey(String(q || '').normalize('NFKC').slice(0, MAX_QUERY));
+    const words = enWords(key);
+    if (!words.length || key.replace(/[^a-z0-9]/g, '').length < 2) return [];
+    const d = load();
+    const x = loadEnglish();
+    const lists = words.map((w) => entriesWith(x, w));
+    if (lists.some((l) => !l.length)) return [];
+    const base = lists.reduce((a, b) => (b.length < a.length ? b : a));
+    const phrase = new RegExp(`(^| )${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`);
+    const size = key.split(' ').length;
+    const hits = [];
+    for (const n of base) {
+      const e = entry(d, n);
+      let best = null;
+      e.senses.forEach((sense, si) => {
+        for (const g of glosses(sense)) {
+          const gk = enKey(g);
+          if (!phrase.test(gk)) continue;
+          const tier = gk === key ? 0 : gk.split(' ').length <= size + 2 ? 1 : 2;
+          const later = si ? 1 : 0;
+          if (!best || tier < best.tier || (tier === best.tier && later < best.later)) best = { tier, later };
+        }
+      });
+      if (!best || (exactOnly && best.tier)) continue;
+      const c = jlptOf(e, usualOf(e), true);
+      const r = c.jlpt ? 6 - c.jlpt : 5 + e.rank; // N5 1 … N1 5, then by JMdict's rank (99: not common)
+      hits.push({ n, e, c, ...best, r, group: best.tier === 2 ? 2 : r < 99 ? 0 : 1 });
+    }
+    hits.sort((a, b) => a.group - b.group || a.tier - b.tier || a.later - b.later || a.r - b.r || a.n - b.n);
+    const out = [];
+    for (const { e, c } of hits) {
+      if (out.length >= limit) break;
+      if (!out.some((r) => r.word === c.word && r.reading === c.reading)) out.push(result(e, c));
+    }
+    return out;
+  }
+
+  // Look up what was typed. Returns { key, results: [{ word, reading, meanings: [sense…], pos, common, jlpt?, forms }],
+  // exact, english }: in results, exact matches first (most common first), then words starting with it; exact is
+  // whether there were any exact matches. Something typed in Latin letters may also be English: english holds the
+  // words with that meaning (lookupEnglish), leaving out any already in results.
   function lookup(q, { limit = 20 } = {}) {
     const d = load();
     const { key, romaji, starts } = readQuery(q);
-    if (!key && !starts.length) return { key, results: [] };
+    if (!key && !starts.length) return { key, results: [], exact: false, english: romaji ? lookupEnglish(q, { limit }) : [] };
     // entry number → { m: what it matched (the key, or the start of one), k: the key }
     const exact = new Map(), prefix = new Map();
     const tryExact = (k, guess) => {
@@ -228,22 +341,24 @@ function openDictionary({ file = FILE } = {}) {
       if (results.length >= limit) break;
       for (const c of cs) {
         if (results.some((r) => r.word === c.word && r.reading === c.reading)) continue;
-        results.push({
-          word: c.word, reading: c.reading, meanings: e.senses, pos: e.pos, common: e.rank < 99, ...(c.jlpt ? { jlpt: c.jlpt } : {}),
-          forms: e.kanji.filter((x) => !x.odd && x.form !== c.word).map((x) => x.form).slice(0, 3),
-        });
+        results.push(result(e, c));
         if (results.length >= limit) break;
       }
     }
-    return { key, results };
+    // Romaji that is a whole word ("mizu") only finds English where a meaning is exactly that: otherwise it would
+    // find every gloss that spells the Japanese out ("mizu yokan").
+    const english = romaji ? lookupEnglish(q, { limit, exactOnly: exact.size > 0 })
+      .filter((x) => !results.some((r) => r.word === x.word && r.reading === x.reading)) : [];
+    return { key, results, exact: exact.size > 0, english };
   }
 
   return {
     lookup,
+    lookupEnglish,
     load,
     exists: () => fs.existsSync(file),
     get loaded() { return !!data; },
-    stats: () => (data ? { entries: data.starts.length, keys: data.count, ms: data.ms } : null),
+    stats: () => (data ? { entries: data.starts.length, keys: data.count, ms: data.ms, english: en ? { words: en.count, ms: en.ms } : null } : null),
   };
 }
 
